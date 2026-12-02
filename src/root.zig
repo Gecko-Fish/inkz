@@ -12,12 +12,29 @@ fn ccen(comptime T: type, ptr: anytype) !*const T {
     return @ptrCast(ptr orelse return NullError);
 }
 /// Cast to slice and error on null
-fn cens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]std.meta.Elem(@TypeOf(ptr)) {
+fn csen(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]std.meta.Elem(@TypeOf(ptr)) {
     return std.mem.sliceTo(ptr orelse return NullError, end);
 }
 /// Cast to const slice and error on null
-fn ccens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]const std.meta.Elem(@TypeOf(ptr)) {
+fn ccsen(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]const std.meta.Elem(@TypeOf(ptr)) {
     return std.mem.sliceTo(ptr orelse return NullError, end);
+}
+
+/// Cast pointer optional
+fn co(comptime T: type, ptr: anytype) ?*T {
+    return if (ptr) |ptr_| @ptrCast(ptr_) else null;
+}
+/// Cast const optional
+fn cco(comptime T: type, ptr: anytype) ?*const T {
+    return if (ptr) |ptr_| @ptrCast(ptr_) else null;
+}
+/// Cast to slice optional
+fn cso(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ?[]std.meta.Elem(@TypeOf(ptr)) {
+    return if (ptr) |ptr_| std.mem.sliceTo(ptr_, end) else null;
+}
+/// Cast to const slice optional
+fn ccso(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ?[]const std.meta.Elem(@TypeOf(ptr)) {
+    return if (ptr) |ptr_| std.mem.sliceTo(ptr_, end) else null;
 }
 
 /// TODO make the direct use of c.InkListIter unnecessary.
@@ -116,14 +133,14 @@ pub const WhitespaceMode = enum(u1) {
 };
 
 pub const Choice = opaque {
-    pub fn text(self: *const Choice) ![]const u8 {
-        return try ccens(c.ink_choice_text(@ptrCast(self)), 0);
+    pub fn text(self: *const Choice) ?[]const u8 {
+        return ccso(c.ink_choice_text(@ptrCast(self)), 0);
     }
     pub fn numTags(self: *const Choice) u32 {
         return @intCast(c.ink_choice_num_tags(@ptrCast(self)));
     }
-    pub fn tag(self: *const Choice, index: i32) ![]const u8 {
-        return try ccens(c.ink_choice_get_tag(@ptrCast(self), @intCast(index)), 0);
+    pub fn tag(self: *const Choice, index: i32) ?[]const u8 {
+        return ccso(c.ink_choice_get_tag(@ptrCast(self), @intCast(index)), 0);
     }
 };
 
@@ -147,14 +164,15 @@ const Runner = opaque {
     pub fn canContinue(self: *const Runner) bool {
         return c.ink_runner_can_continue(@ptrCast(self)) == 1;
     }
-    pub fn getLine(self: *Runner) ![]const u8 {
-        return try ccens(c.ink_runner_get_line(@ptrCast(self)), 0);
+    /// runner_impl.cpp: inkAssert(_output.is_empty(), "Output should be empty after getline!");
+    pub fn getLine(self: *Runner) ?[]const u8 {
+        return ccso(c.ink_runner_get_line(@ptrCast(self)), 0);
     }
     pub fn numTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_tags(@ptrCast(self)));
     }
-    pub fn tag(self: *const Runner, index: i32) ![]const u8 {
-        return try ccens(c.ink_runner_tag(@ptrCast(self), @intCast(index)), 0);
+    pub fn tag(self: *const Runner, index: i32) ?[]const u8 {
+        return ccso(c.ink_runner_tag(@ptrCast(self), @intCast(index)), 0);
     }
     pub fn numKnotTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_knot_tags(@ptrCast(self)));
@@ -165,20 +183,21 @@ const Runner = opaque {
     pub fn moveTo(self: *Runner, path: hash_t) bool {
         return c.ink_runner_move_to(@ptrCast(self), path);
     }
-    pub fn knotTag(self: *const Runner, index: i32) ![]const u8 {
-        return try ccens(c.ink_runner_knot_tag(@ptrCast(self), @intCast(index)), 0);
+    pub fn knotTag(self: *const Runner, index: i32) ?[]const u8 {
+        return ccso(c.ink_runner_knot_tag(@ptrCast(self), @intCast(index)), 0);
     }
     pub fn numGlobalTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_global_tags(@ptrCast(self)));
     }
-    pub fn globalTag(self: *const Runner, index: i32) ![]const u8 {
-        return try ccens(c.ink_runner_global_tag(@ptrCast(self), @intCast(index)), 0);
+    pub fn globalTag(self: *const Runner, index: i32) ?[]const u8 {
+        return ccso(c.ink_runner_global_tag(@ptrCast(self), @intCast(index)), 0);
     }
     pub fn numChoices(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_choices(@ptrCast(self)));
     }
-    pub fn getChoice(self: *const Runner, index: i32) !*const Choice {
-        return try ccen(Choice, c.ink_runner_get_choice(@ptrCast(self), @intCast(index)));
+    pub fn getChoice(self: *const Runner, index: i32) ?*const Choice {
+        if (index >= self.numChoices()) return null; // out of bounds (runner_impl calls inkAssert)
+        return cco(Choice, c.ink_runner_get_choice(@ptrCast(self), @intCast(index)));
     }
     pub fn choose(self: *Runner, index: i32) void {
         c.ink_runner_choose(@ptrCast(self), @intCast(index));
@@ -348,12 +367,12 @@ test "hello word" {
     var run: usize = 0;
     while (run < limit) : (run += 1) {
         while (runner.canContinue()) {
-            std.debug.print("{s}\n", .{try runner.getLine()});
+            std.debug.print("{s}\n", .{runner.getLine().?});
         }
         if (runner.numChoices() == 0)
             break;
         for (0..runner.numChoices()) |i| {
-            std.debug.print("{}. {s}\n", .{ i, try (try runner.getChoice(@intCast(i))).text() });
+            std.debug.print("{}. {s}\n", .{ i, runner.getChoice(@intCast(i)).?.text().? });
         }
 
         // int id;
