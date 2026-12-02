@@ -20,7 +20,49 @@ fn ccens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]const std.m
     return std.mem.sliceTo(ptr orelse return NullError, end);
 }
 
-pub const ListIter = c.InkListIter;
+/// TODO make the direct use of c.InkListIter unnecessary.
+pub const ListIter = struct {
+    const CSource = c.InkListIter;
+
+    data: ?*const anyopaque = null,
+    i: i32 = 0,
+    single_list: i32 = 0,
+    flag_name: [:0]const u8 = &.{},
+    list_name: [:0]const u8 = &.{},
+
+    pub fn toC(self: ListIter) c.InkListIter {
+        return .{
+            ._data = self.data,
+            ._i = @intCast(self.i),
+            ._single_list = @intCast(self.single_list),
+            .flag_name = self.flag_name.ptr,
+            .list_name = self.list_name.ptr,
+        };
+    }
+
+    pub fn fromC(iter: c.InkListIter) ListIter {
+        return .{
+            .data = iter._data,
+            .i = iter._i,
+            .single_list = @intCast(iter._single_list),
+            .flag_name = std.mem.sliceTo(iter.flag_name, 0),
+            .list_name = std.mem.sliceTo(iter.list_name, 0),
+        };
+    }
+
+    pub fn cpToC(self: *ListIter, iter: *c.InkListIter) void {
+        iter._data = self.data;
+        iter._i = @intCast(self.i);
+        iter._single_list = @intCast(self.single_list);
+        iter.flag_name = self.flag_name.ptr;
+        iter.list_name = self.list_name.ptr;
+    }
+
+    /// Passing C struct due to ptr conversion difficulty.
+    pub fn next(iter: *c.InkListIter) i32 {
+        return @intCast(c.ink_list_iter_next(iter));
+    }
+};
 
 pub const List = opaque {
     pub fn add(self: *List, flag_name: [:0]const u8) void {
@@ -32,11 +74,11 @@ pub const List = opaque {
     pub fn contains(self: *const List, flag_name: [:0]const u8) bool {
         return c.ink_list_contains(@ptrCast(self), flag_name.ptr) == 1;
     }
-    pub fn flags(self: *const List, iter: *ListIter) i32 {
-        return @intCast(c.ink_list_flags(@ptrCast(self), @ptrCast(iter)));
+    pub fn flags(self: *const List, iter: *ListIter.CSource) i32 {
+        return @intCast(c.ink_list_flags(@ptrCast(self), iter));
     }
-    pub fn flagsFrom(self: *const List, list_name: [:0]const u8, iter: *ListIter) i32 {
-        return @intCast(c.ink_list_flags_from(@ptrCast(self), list_name.ptr, @ptrCast(iter)));
+    pub fn flagsFrom(self: *const List, list_name: [:0]const u8, iter: *ListIter.CSource) i32 {
+        return @intCast(c.ink_list_flags_from(@ptrCast(self), list_name.ptr, iter));
     }
 };
 
