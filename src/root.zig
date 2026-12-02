@@ -158,12 +158,15 @@ const Snapshot = opaque {
     pub fn toFile(self: *const Snapshot, filename: [:0]const u8) void {
         c.ink_snapshot_write_to_file(@ptrCast(self), filename.ptr);
     }
-    pub fn getBinary(self: *const Snapshot, comptime len: usize, data: [len][:0]const u8) void {
+    pub fn getBinary(self: *const Snapshot, comptime len: usize, data: [len][]const u8) void {
+        var ptrs: [len][*c]const u8 = undefined;
         var lengths: [len]usize = undefined;
-        for (0..data.len) |i| {
-            lengths[i] = data[i].len;
+        for (0..len) |i| {
+            const d = data[i];
+            ptrs[i] = d.ptr;
+            lengths[i] = d.len;
         }
-        c.ink_snapshot_get_binary(@ptrCast(self), data.ptr, lengths); //TODO check if a pointer of [][:0] casts to [][*c]
+        c.ink_snapshot_get_binary(@ptrCast(self), ptrs, lengths);
     }
     pub fn canBeMigrated(self: *const Snapshot) bool {
         return c.ink_snapshot_can_be_migrated(@ptrCast(self));
