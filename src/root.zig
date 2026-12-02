@@ -3,19 +3,19 @@ pub const c = @import("clib");
 
 /// An unexpected null value surfaced where null from C may be sanding in for an error.
 const NullError = error.ClibNull;
-/// Cast pointer and Error on Null
+/// Cast pointer and error on null
 fn cen(comptime T: type, ptr: anytype) !*T {
     return @ptrCast(ptr orelse return NullError);
 }
-/// Cast const pointer and Error on Null
+/// Cast const pointer and error on null
 fn ccen(comptime T: type, ptr: anytype) !*const T {
     return @ptrCast(ptr orelse return NullError);
 }
-/// Cast to Slice and Error on Null
+/// Cast to slice and error on null
 fn cens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![:end]std.meta.Elem(@TypeOf(ptr)) {
     return std.mem.sliceTo(ptr orelse return NullError, end);
 }
-/// Cast const to Slice and Error on Null
+/// Cast to const slice and error on null
 fn ccens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![:end]const std.meta.Elem(@TypeOf(ptr)) {
     return std.mem.sliceTo(ptr orelse return NullError, end);
 }
@@ -66,7 +66,7 @@ const Runner = opaque {
         return c.ink_runner_can_continue(@ptrCast(self)) == 1;
     }
     pub fn getLine(self: *Runner) ![]const u8 {
-        return try ccens(c.ink_runner_get_line(@ptrCast(self)) orelse return NullError, 0);
+        return try ccens(c.ink_runner_get_line(@ptrCast(self)), 0);
     }
     pub fn numTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_tags(@ptrCast(self)));
@@ -113,7 +113,7 @@ const Runner = opaque {
 
 const Snapshot = c.HInkSnapshot;
 
-const ValueType = enum(u8) {
+const ValueType = enum(u3) {
     bool = c.ValueTypeBool,
     float = c.ValueTypeFloat,
     int = c.ValueTypeInt32,
