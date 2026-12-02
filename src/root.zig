@@ -12,11 +12,11 @@ fn ccen(comptime T: type, ptr: anytype) !*const T {
     return @ptrCast(ptr orelse return NullError);
 }
 /// Cast to slice and error on null
-fn cens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![:end]std.meta.Elem(@TypeOf(ptr)) {
+fn cens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]std.meta.Elem(@TypeOf(ptr)) {
     return std.mem.sliceTo(ptr orelse return NullError, end);
 }
 /// Cast to const slice and error on null
-fn ccens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![:end]const std.meta.Elem(@TypeOf(ptr)) {
+fn ccens(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]const std.meta.Elem(@TypeOf(ptr)) {
     return std.mem.sliceTo(ptr orelse return NullError, end);
 }
 
@@ -171,70 +171,76 @@ const Snapshot = opaque {
 };
 
 const ValueType = enum(u3) {
-    bool = c.ValueTypeBool,
-    float = c.ValueTypeFloat,
-    int = c.ValueTypeInt32,
-    list = c.ValueTypeList,
     none = c.ValueTypeNone,
-    string = c.ValueTypeString,
+    bool = c.ValueTypeBool,
     uint = c.ValueTypeUint32,
+    int = c.ValueTypeInt32,
+    string = c.ValueTypeString,
+    float = c.ValueTypeFloat,
+    list = c.ValueTypeList,
 };
 
-pub const Value = union(enum) {
+pub const Value = union(ValueType) {
+    none: void,
     bool: bool,
     uint: u32,
     int: i32,
-    string: [*c]const u8,
+    string: [:0]const u8,
     float: f32,
     list: ?*List,
 
     pub fn fromC(value: c.InkValue) Value {
-        switch (value.type) {
-            0 => {
+        const tag: ValueType = @enumFromInt(value.type);
+        switch (tag) {
+            .none => {
+                return Value{ .none = {} };
+            },
+            .bool => {
                 return Value{ .bool = value.unnamed_0.bool_v == 0 };
             },
-            1 => {
+            .uint => {
                 return Value{ .uint = value.unnamed_0.uint32_v };
             },
-            2 => {
+            .int => {
                 return Value{ .int = value.unnamed_0.int32_v };
             },
-            3 => {
-                return Value{ .string = value.unnamed_0.string_v };
+            .string => {
+                return Value{ .string = std.mem.sliceTo(value.unnamed_0.string_v, 0) };
             },
-            4 => {
+            .float => {
                 return Value{ .float = value.unnamed_0.float_v };
             },
-            5 => {
+            .list => {
                 return Value{ .list = if (value.unnamed_0.list_v) |v_| @as(*List, @ptrCast(v_)) else null };
             },
-            else => unreachable,
         }
     }
 
     pub fn toC(self: Value) c.InkValue {
-        var value = c.InkValue{ .type = @intCast(@intFromEnum(self)) };
+        const t: c_uint = @intFromEnum(self);
         switch (self) {
+            .none => {
+                return c.InkValue{ .type = t }; // This is probably unexpected behavior. "none" is included as a value type but is not in the C union.
+            },
             .bool => |v| {
-                value.unnamed_0.bool_v = @intCast(@intFromBool(v));
+                return c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intCast(@intFromBool(v)) } };
             },
             .uint => |v| {
-                value.unnamed_0.uint32_v = v;
+                return c.InkValue{ .type = t, .unnamed_0 = .{ .uint32_v = v } };
             },
             .int => |v| {
-                value.unnamed_0.int32_v = v;
+                return c.InkValue{ .type = t, .unnamed_0 = .{ .int32_v = v } };
             },
             .string => |v| {
-                value.unnamed_0.string_v = v;
+                return c.InkValue{ .type = t, .unnamed_0 = .{ .string_v = v.ptr } };
             },
             .float => |v| {
-                value.unnamed_0.float_v = v;
+                return c.InkValue{ .type = t, .unnamed_0 = .{ .float_v = v } };
             },
             .list => |v| {
-                value.unnamed_0.list_v = if (v) |v_| @as(*c.HInkList, @ptrCast(v_)) else null;
+                return c.InkValue{ .type = t, .unnamed_0 = .{ .list_v = if (v) |v_| @as(*c.HInkList, @ptrCast(v_)) else null } };
             },
         }
-        return value;
     }
 };
 
