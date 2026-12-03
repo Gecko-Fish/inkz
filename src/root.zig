@@ -162,7 +162,7 @@ fn ExFnWrapType(comptime function: anytype) type {
     }
 }
 
-const ExternalFunctionArgLimit = 1000;
+const ExternalFunctionArgLimit = 1000; // TODO
 /// External function to C
 pub fn exFnWrap(comptime function: anytype) ExFnWrapType(function) {
     const is_void = comptime fnIsVoid(function);
@@ -190,7 +190,7 @@ pub fn exFnWrap(comptime function: anytype) ExFnWrapType(function) {
 }
 
 pub const hash_t = c.ink_hash_t;
-const Runner = opaque {
+pub const Runner = opaque {
     pub fn delete(self: *Runner) void {
         c.ink_runner_delete(@ptrCast(self));
     }
@@ -254,7 +254,7 @@ const Runner = opaque {
     }
 };
 
-const Snapshot = opaque {
+pub const Snapshot = opaque {
     pub fn numRunners(self: *const Snapshot) u32 {
         return @intCast(c.ink_snapshot_num_runners(@ptrCast(self)));
     }
@@ -375,7 +375,7 @@ pub const Story = opaque {
     }
 };
 
-const Observer = c.InkObserver;
+pub const Observer = c.InkObserver;
 
 // Forces semantic analysis of every wrapper method, so a signature drift
 // against the C API is caught by `zig build test` even for methods no test
@@ -390,36 +390,3 @@ test "all wrapper declarations compile" {
     std.testing.refAllDecls(Snapshot);
     std.testing.refAllDecls(Value);
 }
-
-// // Documentation/cmake_example/main.c
-// fn ink_add(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) c.InkValue {
-//     std.debug.assert(argc == 2);
-//     std.debug.assert(argv[0].type == c.ValueTypeInt32 and argv[1].type == c.ValueTypeInt32);
-//     return .{ .type = c.ValueTypeInt32, .unnamed_0 = .{ .int32_v = argv[0].unnamed_0.int32_v + argv[1].unnamed_0.int32_v } };
-// }
-
-// // Note failed command is due to the debug print.
-// test "hello world" {
-//     const story = try Story.fromFile("test/test.ink.bin");
-//     const runner = try story.runner(null);
-
-//     runner.bind("my_ink_function", ink_add, true);
-
-//     const limit = 5;
-//     var run: usize = 0;
-//     while (run < limit) : (run += 1) {
-//         while (runner.canContinue()) {
-//             std.debug.print("{s}\n", .{runner.getLine().?});
-//         }
-//         if (runner.numChoices() == 0)
-//             break;
-//         for (0..runner.numChoices()) |i| {
-//             std.debug.print("{}. {s}\n", .{ i, runner.getChoice(@intCast(i)).?.text().? });
-//         }
-
-//         // int id;
-//         // while (scanf("%i", &id) != 1) {
-//         //     printf("Failed to parse input!, try again\n");
-//         // }
-//     }
-// }

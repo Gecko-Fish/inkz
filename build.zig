@@ -233,13 +233,24 @@ pub fn build(b: *std.Build) !void {
     const mod_test_run = b.addRunArtifact(b.addTest(.{ .root_module = mod }));
     test_step.dependOn(&mod_test_run.step);
 
-    var ExternalFunction_mod = b.addModule("ExternalFunction_test", .{
-        .root_source_file = b.path("tests/ExternalFunction.zig"),
+    const test_path = b.path("tests");
+    try createTest(b, "ExternalFunction", test_path, mod, target, optimize, test_step);
+    try createTest(b, "Globals", test_path, mod, target, optimize, test_step);
+    try createTest(b, "Lists", test_path, mod, target, optimize, test_step);
+    try createTest(b, "Observer", test_path, mod, target, optimize, test_step);
+    try createTest(b, "Snapshot", test_path, mod, target, optimize, test_step);
+    try createTest(b, "Tags", test_path, mod, target, optimize, test_step);
+    try createTest(b, "WhitespaceMode", test_path, mod, target, optimize, test_step);
+}
+
+fn createTest(b: *std.Build, name: []const u8, path: std.Build.LazyPath, import: *std.Build.Module, target: ?std.Build.ResolvedTarget, optimize: ?std.builtin.OptimizeMode, step: *std.Build.Step) !void {
+    var test_mod = b.addModule(name, .{
+        .root_source_file = path.path(b, try std.mem.join(b.allocator, "", &.{ name, ".zig" })),
         .target = target,
         .optimize = optimize,
     });
-    ExternalFunction_mod.addImport("inkz", mod);
+    test_mod.addImport("inkz", import);
 
-    const ExternalFunction_test_run = b.addRunArtifact(b.addTest(.{ .root_module = ExternalFunction_mod }));
-    test_step.dependOn(&ExternalFunction_test_run.step);
+    const test_run = b.addRunArtifact(b.addTest(.{ .root_module = test_mod }));
+    step.dependOn(&test_run.step);
 }
