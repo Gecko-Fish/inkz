@@ -90,13 +90,6 @@ pub fn build(b: *std.Build) !void {
         .sanitize_c = .off,
     });
 
-    const mod_tests = b.addTest(.{
-        .root_module = mod,
-    });
-    const run_mod_tests = b.addRunArtifact(mod_tests);
-    const test_step = b.step("test", "Run tests");
-    test_step.dependOn(&run_mod_tests.step);
-
     // cpp flags
     var cpp_flags: std.ArrayList([]const u8) = .empty;
 
@@ -165,11 +158,7 @@ pub fn build(b: *std.Build) !void {
     mod.addImport("clib", upstream_translate.createModule());
 
     // Compiler
-    const inkcpp_cl_mod = b.addModule("inkcpp_cl", .{
-        .target = target,
-        .link_libcpp = true,
-        .sanitize_c = .off,
-    });
+    const inkcpp_cl_mod = b.addModule("inkcpp_cl", .{ .target = target, .link_libcpp = true, .sanitize_c = .off, .optimize = optimize });
 
     // inkcpp_compiler/CmakeLists.txt
     var cpp_flags_compiler = try cpp_flags.clone(b.allocator);
@@ -237,4 +226,20 @@ pub fn build(b: *std.Build) !void {
 
     const inkcpp_cl_step = b.step("inkcl", "Compile ink files");
     inkcpp_cl_step.dependOn(&inkcpp_cl_run.step);
+
+    // tests
+    const test_step = b.step("test", "Run tests");
+
+    const mod_test_run = b.addRunArtifact(b.addTest(.{ .root_module = mod }));
+    test_step.dependOn(&mod_test_run.step);
+
+    var ExternalFunction_mod = b.addModule("ExternalFunction_test", .{
+        .root_source_file = b.path("tests/ExternalFunction.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    ExternalFunction_mod.addImport("inkz", mod);
+
+    const ExternalFunction_test_run = b.addRunArtifact(b.addTest(.{ .root_module = ExternalFunction_mod }));
+    test_step.dependOn(&ExternalFunction_test_run.step);
 }

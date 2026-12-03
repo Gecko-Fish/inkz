@@ -144,8 +144,50 @@ pub const Choice = opaque {
     }
 };
 
-pub const ExternalFunctionVoid = c.InkExternalFunctionVoid;
-pub const ExternalFunction = c.InkExternalFunction;
+pub const ExternalFunction = fn (values: []const Value) Value;
+pub const ExternalFunctionVoid = fn (values: []const Value) void;
+
+// Note: also treats no return type as void
+fn fnIsVoid(comptime function: anytype) bool {
+    return if (@typeInfo(@TypeOf(function)).@"fn".return_type) |T_| (if (T_ == void) true else false) else true; //TODO return is_void on null might not be correct
+}
+
+fn ExFnWrapType(comptime function: anytype) type {
+    if (fnIsVoid(function)) {
+        if (@TypeOf(function) != ExternalFunctionVoid) @compileError("Function does not match signature");
+        return c.InkExternalFunctionVoid;
+    } else {
+        if (@TypeOf(function) != ExternalFunction) @compileError("Function does not match signature");
+        return c.InkExternalFunction;
+    }
+}
+
+const ExternalFunctionArgLimit = 1000;
+/// External function to C
+pub fn exFnWrap(comptime function: anytype) ExFnWrapType(function) {
+    const is_void = comptime fnIsVoid(function);
+    return &struct {
+        fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
+            var buf: [ExternalFunctionArgLimit]Value = undefined;
+            var len: usize = 0;
+            if (argv) |argv_| {
+                const cvals: []const c.InkValue = argv_[0..@intCast(argc)];
+                len = cvals.len;
+                std.debug.assert(len <= buf.len);
+                for (0..len) |i| {
+                    buf[i] = Value.fromC(cvals[i]);
+                }
+            }
+
+            if (is_void) {
+                function(buf[0..len]);
+            } else {
+                const v: Value = function(buf[0..len]);
+                return v.toC();
+            }
+        }
+    }.callback;
+}
 
 pub const hash_t = c.ink_hash_t;
 const Runner = opaque {
@@ -203,12 +245,12 @@ const Runner = opaque {
         c.ink_runner_choose(@ptrCast(self), @intCast(index));
     }
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
-    pub fn bindVoid(self: *Runner, fn_name: [:0]const u8, callback: ExternalFunctionVoid, lookaheadsafe: bool) void {
-        c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, callback, @intCast(@intFromBool(lookaheadsafe)));
+    pub fn bindVoid(self: *Runner, fn_name: [:0]const u8, comptime callback: ExternalFunctionVoid, lookaheadsafe: bool) void {
+        c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, exFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
     }
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
-    pub fn bind(self: *Runner, fn_name: [:0]const u8, callback: ExternalFunction, lookaheadsafe: bool) void {
-        c.ink_runner_bind(@ptrCast(self), fn_name.ptr, callback, @intCast(@intFromBool(lookaheadsafe)));
+    pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: ExternalFunction, lookaheadsafe: bool) void {
+        c.ink_runner_bind(@ptrCast(self), fn_name.ptr, exFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
     }
 };
 
@@ -234,7 +276,7 @@ const Snapshot = opaque {
     }
 };
 
-const ValueType = enum(u3) {
+pub const ValueType = enum(u3) {
     none = c.ValueTypeNone,
     bool = c.ValueTypeBool,
     uint = c.ValueTypeUint32,
@@ -349,35 +391,35 @@ test "all wrapper declarations compile" {
     std.testing.refAllDecls(Value);
 }
 
-// Documentation/cmake_example/main.c
-fn ink_add(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) c.InkValue {
-    std.debug.assert(argc == 2);
-    std.debug.assert(argv[0].type == c.ValueTypeInt32 and argv[1].type == c.ValueTypeInt32);
-    return .{ .type = c.ValueTypeInt32, .unnamed_0 = .{ .int32_v = argv[0].unnamed_0.int32_v + argv[1].unnamed_0.int32_v } };
-}
+// // Documentation/cmake_example/main.c
+// fn ink_add(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) c.InkValue {
+//     std.debug.assert(argc == 2);
+//     std.debug.assert(argv[0].type == c.ValueTypeInt32 and argv[1].type == c.ValueTypeInt32);
+//     return .{ .type = c.ValueTypeInt32, .unnamed_0 = .{ .int32_v = argv[0].unnamed_0.int32_v + argv[1].unnamed_0.int32_v } };
+// }
 
-// Note failed command is due to the debug print.
-test "hello word" {
-    const story = try Story.fromFile("test/test.ink.bin");
-    const runner = try story.runner(null);
+// // Note failed command is due to the debug print.
+// test "hello world" {
+//     const story = try Story.fromFile("test/test.ink.bin");
+//     const runner = try story.runner(null);
 
-    runner.bind("my_ink_function", ink_add, true);
+//     runner.bind("my_ink_function", ink_add, true);
 
-    const limit = 20;
-    var run: usize = 0;
-    while (run < limit) : (run += 1) {
-        while (runner.canContinue()) {
-            std.debug.print("{s}\n", .{runner.getLine().?});
-        }
-        if (runner.numChoices() == 0)
-            break;
-        for (0..runner.numChoices()) |i| {
-            std.debug.print("{}. {s}\n", .{ i, runner.getChoice(@intCast(i)).?.text().? });
-        }
+//     const limit = 5;
+//     var run: usize = 0;
+//     while (run < limit) : (run += 1) {
+//         while (runner.canContinue()) {
+//             std.debug.print("{s}\n", .{runner.getLine().?});
+//         }
+//         if (runner.numChoices() == 0)
+//             break;
+//         for (0..runner.numChoices()) |i| {
+//             std.debug.print("{}. {s}\n", .{ i, runner.getChoice(@intCast(i)).?.text().? });
+//         }
 
-        // int id;
-        // while (scanf("%i", &id) != 1) {
-        //     printf("Failed to parse input!, try again\n");
-        // }
-    }
-}
+//         // int id;
+//         // while (scanf("%i", &id) != 1) {
+//         //     printf("Failed to parse input!, try again\n");
+//         // }
+//     }
+// }
