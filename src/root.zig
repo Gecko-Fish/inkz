@@ -37,7 +37,6 @@ fn ccso(ptr: anytype) ?[]const std.meta.Elem(@TypeOf(ptr)) {
     return if (ptr) |ptr_| std.mem.span(ptr_) else null;
 }
 
-// pub const ListIter = c.InkListIter;
 pub const ListIter = struct {
     _iter: c.InkListIter = .{},
 
@@ -105,13 +104,9 @@ pub const Globals = opaque {
 };
 
 pub const WhitespaceMode = enum(u1) {
-    // /** Collapse a run of spaces and tabs inside a line to a single space.
-    //  * The default, and what the reference ink runtime does for lines.
-    //  */
+    /// Collapse a run of spaces and tabs inside a line to a single space. The default, and what the reference ink runtime does for lines.
     collapse = c.INK_WHITESPACE_COLLAPSE,
-    // /** Keep runs of spaces and tabs inside a line, for text laid out for a
-    //  * fixed width display.
-    //  */
+    /// Keep runs of spaces and tabs inside a line, for text laid out for a fixed width display.
     keep_runs = c.INK_WHITESPACE_KEEP_RUNS,
 };
 
@@ -350,10 +345,10 @@ pub const Story = opaque {
     pub fn runner(self: *Story, store: ?*Globals) !*Runner {
         return try cen(Runner, c.ink_story_new_runner(@ptrCast(self), @ptrCast(store)));
     }
-    pub fn snapshotGlobals(self: *Story, snapshot: *const Snapshot) !*Globals {
+    pub fn globalsFromSnapshot(self: *Story, snapshot: *const Snapshot) !*Globals {
         return try cen(Globals, c.ink_story_new_globals_from_snapshot(@ptrCast(self), @ptrCast(snapshot)));
     }
-    pub fn snapshotRunner(self: *Story, snapshot: *const Snapshot, store: *Globals, runner_id: i32) !*Runner {
+    pub fn runnerFromSnapshot(self: *Story, snapshot: *const Snapshot, store: ?*Globals, runner_id: i32) !*Runner {
         return try cen(Runner, c.ink_story_new_runner_from_snapshot(@ptrCast(self), @ptrCast(snapshot), @ptrCast(store), @intCast(runner_id)));
     }
 };
