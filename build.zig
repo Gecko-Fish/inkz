@@ -210,7 +210,6 @@ pub fn build(b: *std.Build) !void {
     const inkcpp_cl_run = b.addRunArtifact(inkcpp_cl_exe);
 
     const inklecate = b.option([]const u8, "inklecate", "Path to inklecate executable");
-    // if (inklecate) |inklecate_| inkcpp_cl_run.addArgs(&.{ "--inklecate", inklecate_ });
     if (inklecate) |inklecate_| {
         inkcpp_cl_run.addArg("--inklecate");
         inkcpp_cl_run.addFileArg(.{ .cwd_relative = inklecate_ });
