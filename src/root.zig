@@ -37,38 +37,23 @@ fn ccso(ptr: anytype) ?[]const std.meta.Elem(@TypeOf(ptr)) {
     return if (ptr) |ptr_| std.mem.span(ptr_) else null;
 }
 
-pub const ListIter = c.InkListIter;
-// pub const ListIter = struct {
-//     data: ?*const anyopaque = null,
-//     i: i32 = 0,
-//     single_list: i32 = 0,
-//     flag_name: [:0]const u8 = &.{},
-//     list_name: [:0]const u8 = &.{},
+// pub const ListIter = c.InkListIter;
+pub const ListIter = struct {
+    _iter: c.InkListIter = .{},
 
-//     pub fn toC(self: ListIter) c.InkListIter {
-//         return .{
-//             ._data = self.data,
-//             ._i = @intCast(self.i),
-//             ._single_list = @intCast(self.single_list),
-//             .flag_name = self.flag_name.ptr,
-//             .list_name = self.list_name.ptr,
-//         };
-//     }
-
-//     pub fn fromC(iter: c.InkListIter) ListIter {
-//         return .{
-//             .data = iter._data,
-//             .i = iter._i,
-//             .single_list = @intCast(iter._single_list),
-//             .flag_name = std.mem.span(iter.flag_name),
-//             .list_name = std.mem.span(iter.list_name),
-//         };
-//     }
-
-//     pub fn next(self: *ListIter) i32 {
-//         return @intCast(c.ink_list_iter_next(self.toC()));
-//     }
-// };
+    pub fn toC(self: *ListIter) *c.InkListIter {
+        return &self._iter;
+    }
+    pub fn getFlagName(self: ListIter) []const u8 {
+        return std.mem.span(self._iter.flag_name);
+    }
+    pub fn getListName(self: ListIter) []const u8 {
+        return std.mem.span(self._iter.list_name);
+    }
+    pub fn next(self: *ListIter) bool {
+        return self.toC().next() == 1;
+    }
+};
 
 pub const List = opaque {
     pub fn add(self: *List, flag_name: [:0]const u8) void {
@@ -81,15 +66,15 @@ pub const List = opaque {
         return c.ink_list_contains(@ptrCast(self), flag_name.ptr) == 1;
     }
     pub fn hasFlags(self: *const List, iter: *ListIter) bool {
-        return c.ink_list_flags(@ptrCast(self), iter) == 1;
+        return c.ink_list_flags(@ptrCast(self), iter.toC()) == 1;
     }
     pub fn hasFlagsFrom(self: *const List, list_name: [:0]const u8, iter: *ListIter) bool {
-        return c.ink_list_flags_from(@ptrCast(self), list_name.ptr, iter) == 1;
+        return c.ink_list_flags_from(@ptrCast(self), list_name.ptr, iter.toC()) == 1;
     }
 };
 
 pub const Observer = fn (new_value: Value, old_value: Value) void;
-fn ObserverFnWrap(comptime function: Observer) c.InkObserver {
+inline fn ObserverFnWrap(comptime function: Observer) c.InkObserver {
     return &struct {
         fn callback(new_value: c.InkValue, old_value: c.InkValue) callconv(.c) void {
             function(Value.fromC(new_value), Value.fromC(old_value));
@@ -107,7 +92,7 @@ pub const Globals = opaque {
     pub fn setSeed(self: *Globals, seed: u32) void {
         c.ink_globals_set_rng_seed(@ptrCast(self), seed);
     }
-    pub fn observe(self: *Globals, variable_name: [:0]const u8, observer: Observer) void {
+    pub fn observe(self: *Globals, variable_name: [:0]const u8, comptime observer: Observer) void {
         c.ink_globals_observe(@ptrCast(self), variable_name.ptr, ObserverFnWrap(observer));
     }
     pub fn get(self: *const Globals, variable_name: [:0]const u8) Value {

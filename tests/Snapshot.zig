@@ -1,3 +1,3 @@
 const std = @import("std");
 const ink = @import("inkz");
-const TEST_RESOURCE_DIR = "tests/ink-bin/";
+const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";

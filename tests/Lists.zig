@@ -1,9 +1,9 @@
 const std = @import("std");
 const ink = @import("inkz");
-const TEST_RESOURCE_DIR = "tests/ink-bin/";
+const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
 
 test "Lists" {
-    const story = try ink.Story.fromFile(TEST_RESOURCE_DIR ++ "ListStory.bin");
+    const story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "ListStory.bin");
     const store = try story.globals();
     const runner = try story.runner(store);
 
@@ -11,20 +11,18 @@ test "Lists" {
     try std.testing.expect(std.meta.activeTag(val) == .list);
     var list = val.list.?;
 
-    var iter: ink.ListIter = .{};
+    var iter = ink.ListIter{};
 
     // iterate through all flags
     {
         var hits = [_]bool{false} ** 3;
         if (list.hasFlags(&iter)) {
-            std.debug.print("has flags", .{});
-            while ((&iter).next() == 1) {
-                std.debug.print("Colors: {s}", .{std.mem.span(iter.flag_name)});
-                if (std.mem.eql(u8, std.mem.span(iter.flag_name), "bird") and std.mem.eql(u8, std.mem.span(iter.list_name), "animals")) {
+            while (true) : (if (!iter.next()) break) { // do-while
+                if (std.mem.eql(u8, iter.getFlagName(), "bird") and std.mem.eql(u8, iter.getListName(), "animals")) {
                     hits[0] = true;
-                } else if (std.mem.eql(u8, std.mem.span(iter.flag_name), "red") and std.mem.eql(u8, std.mem.span(iter.list_name), "colors")) {
+                } else if (std.mem.eql(u8, iter.getFlagName(), "red") and std.mem.eql(u8, iter.getListName(), "colors")) {
                     hits[1] = true;
-                } else if (std.mem.eql(u8, std.mem.span(iter.flag_name), "yellow") and std.mem.eql(u8, std.mem.span(iter.list_name), "colors")) {
+                } else if (std.mem.eql(u8, iter.getFlagName(), "yellow") and std.mem.eql(u8, iter.getListName(), "colors")) {
                     hits[2] = true;
                 } else {
                     std.debug.assert(false);
@@ -37,10 +35,10 @@ test "Lists" {
     {
         var hits = [_]bool{false} ** 2;
         if (list.hasFlagsFrom("colors", &iter)) {
-            while ((&iter).next() == 1) {
-                if (std.mem.eql(u8, std.mem.span(iter.flag_name), "red") and std.mem.eql(u8, std.mem.span(iter.list_name), "colors")) {
+            while (true) : (if (!iter.next()) break) { // do-while
+                if (std.mem.eql(u8, iter.getFlagName(), "red") and std.mem.eql(u8, iter.getListName(), "colors")) {
                     hits[0] = true;
-                } else if (std.mem.eql(u8, std.mem.span(iter.flag_name), "yellow") and std.mem.eql(u8, std.mem.span(iter.list_name), "colors")) {
+                } else if (std.mem.eql(u8, iter.getFlagName(), "yellow") and std.mem.eql(u8, iter.getListName(), "colors")) {
                     hits[1] = true;
                 } else {
                     std.debug.assert(false);

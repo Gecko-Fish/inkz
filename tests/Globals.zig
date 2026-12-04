@@ -1,6 +1,6 @@
 const std = @import("std");
 const ink = @import("inkz");
-const TEST_RESOURCE_DIR = "tests/ink-bin/";
+const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
 
 var story: ?*ink.Story = null;
 var store: ?*ink.Globals = null;
@@ -8,7 +8,7 @@ var thread: ?*ink.Runner = null;
 
 fn setup() !void {
     if (story == null) {
-        story = try ink.Story.fromFile(TEST_RESOURCE_DIR ++ "GlobalStory.bin");
+        story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "GlobalStory.bin");
     }
     if (store != null) {
         store.?.delete();
