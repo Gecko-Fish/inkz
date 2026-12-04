@@ -2,29 +2,26 @@ const std = @import("std");
 const ink = @import("inkz");
 const TEST_RESOURCE_DIR = "tests/ink-bin/";
 
-// var cnt: i32 = 0;
+var cnt: i32 = 0;
 
-// fn observer(InkValue new_value, InkValue old_value) void
-// {
-// 	if (cnt++ == 0) {
-// 		assert(new_value.type == ValueTypeInt32 && new_value.int32_v == 1);
-// 		assert(old_value.type == ValueTypeNone);
-// 	} else {
-// 		assert(new_value.type == ValueTypeInt32 && new_value.int32_v == 5);
-// 		assert(old_value.type == ValueTypeInt32 && old_value.int32_v == 1);
-// 	}
-// }
+fn observer(new_value: ink.Value, old_value: ink.Value) void {
+    if (cnt == 0) {
+        std.debug.assert(std.meta.activeTag(new_value) == .int and new_value.int == 1);
+        std.debug.assert(std.meta.activeTag(old_value) == .none);
+    } else {
+        std.debug.assert(std.meta.activeTag(new_value) == .int and new_value.int == 5);
+        std.debug.assert(std.meta.activeTag(old_value) == .int and old_value.int == 1);
+    }
+    cnt += 1;
+}
 
-// int main(void)
-// {
-// 	HInkStory*   story  = ink_story_from_file(INK_TEST_RESOURCE_DIR "ObserverStory.bin");
-// 	HInkGlobals* store  = ink_story_new_globals(story);
-// 	HInkRunner*  thread = ink_story_new_runner(story, store);
+test "Observer" {
+    const story = try ink.Story.fromFile(TEST_RESOURCE_DIR ++ "ObserverStory.bin");
+    const store = try story.globals();
+    const thread = try story.runner(store);
 
-// 	ink_globals_observe(store, "var1", observer);
+    store.observe("var1", observer);
 
-// 	assert(strcmp(ink_runner_get_line(thread), "hello line 1 1 hello line 2 5 test line 3 5\n") == 0);
-// 	assert(cnt == 2);
-
-// 	return 0;
-// }
+    try std.testing.expectEqualStrings(thread.getLine(), "hello line 1 1 hello line 2 5 test line 3 5\n");
+    try std.testing.expect(cnt == 2);
+}

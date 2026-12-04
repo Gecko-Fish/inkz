@@ -88,7 +88,14 @@ pub const List = opaque {
     }
 };
 
-pub const Observer = c.InkObserver;
+pub const Observer = fn (new_value: Value, old_value: Value) void;
+fn ObserverFnWrap(comptime function: Observer) c.InkObserver {
+    return &struct {
+        fn callback(new_value: c.InkValue, old_value: c.InkValue) callconv(.c) void {
+            function(Value.fromC(new_value), Value.fromC(old_value));
+        }
+    }.callback;
+}
 
 pub const Globals = opaque {
     pub fn delete(self: *Globals) void {
@@ -101,7 +108,7 @@ pub const Globals = opaque {
         c.ink_globals_set_rng_seed(@ptrCast(self), seed);
     }
     pub fn observe(self: *Globals, variable_name: [:0]const u8, observer: Observer) void {
-        c.ink_globals_observe(@ptrCast(self), variable_name.ptr, observer);
+        c.ink_globals_observe(@ptrCast(self), variable_name.ptr, ObserverFnWrap(observer));
     }
     pub fn get(self: *const Globals, variable_name: [:0]const u8) Value {
         const v = c.ink_globals_get(@ptrCast(self), variable_name.ptr);
@@ -155,7 +162,7 @@ fn ExFnWrapType(comptime function: anytype) type {
 
 const ExternalFunctionArgLimit = 1000; // TODO
 /// External function to C
-pub fn exFnWrap(comptime function: anytype) ExFnWrapType(function) {
+fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
     const is_void = comptime fnIsVoid(function);
     return &struct {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
@@ -236,11 +243,11 @@ pub const Runner = opaque {
     }
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
     pub fn bindVoid(self: *Runner, fn_name: [:0]const u8, comptime callback: ExternalFunctionVoid, lookaheadsafe: bool) void {
-        c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, exFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
+        c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
     }
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
     pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: ExternalFunction, lookaheadsafe: bool) void {
-        c.ink_runner_bind(@ptrCast(self), fn_name.ptr, exFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
+        c.ink_runner_bind(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
     }
 };
 

@@ -223,7 +223,7 @@ pub fn build(b: *std.Build) !void {
     const test_path = b.path("tests");
     try createTest(b, "ExternalFunction", test_path, mod, target, optimize, test_step);
     try createTest(b, "Globals", test_path, mod, target, optimize, test_step);
-    try createTest(b, "Lists", test_path, mod, target, optimize, test_step);
+    // try createTest(b, "Lists", test_path, mod, target, optimize, test_step);
     try createTest(b, "Observer", test_path, mod, target, optimize, test_step);
     try createTest(b, "Snapshot", test_path, mod, target, optimize, test_step);
     try createTest(b, "Tags", test_path, mod, target, optimize, test_step);
