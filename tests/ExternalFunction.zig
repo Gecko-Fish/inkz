@@ -39,11 +39,11 @@ test "ExternalFunction" {
     runner.bind("greeting", greeting, false);
     runner.bind("sqrt", my_sqrt, false);
 
-    const res = runner.getLine().?;
+    const res = runner.getLine();
     try std.testing.expectEqualStrings("Hohooh ! A small demonstration of my power:\n", res);
     try std.testing.expect(runner.canContinue());
 
-    try std.testing.expectEqualStrings("Math 4 * 4 = 16, stunning i would say\n", runner.getLine().?);
+    try std.testing.expectEqualStrings("Math 4 * 4 = 16, stunning i would say\n", runner.getLine());
     try std.testing.expect(!runner.canContinue());
 
     try std.testing.expect(cnt_my_sqrt == 2);

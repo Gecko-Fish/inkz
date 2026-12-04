@@ -97,30 +97,17 @@ pub fn build(b: *std.Build) !void {
     try cpp_flags.append(b.allocator, "-std=c++17");
 
     // inkcpp_c/CMakeLists.txt
-    const MSVC = b.option(bool, "MSVC", "") orelse false;
+    const MSVC = b.option(bool, "MSVC", "This archive is built with MSVC's default dynamic CRT (/MD in Release).") orelse false;
     if (MSVC) {
-        // # this archive is built with MSVC's default dynamic CRT (/MD in Release).
         try cpp_flags.appendSlice(b.allocator, &.{ "-fms-runtime-lib=dll", "-lmsvcrt", "-lvcruntime", "-lucrt", "-loldnames" });
     }
 
-    // inkcpp_c/CMakeLists.txt
-    // target_compile_definitions(inkcpp_o PRIVATE INKCPP_BUILD_CLIB INKCPP_NO_EXCEPTIONS INKCPP_NO_RTTI)
     // inkcpp_c/CMakeLists.txt
     // target_compile_definitions(inkcpp_c PRIVATE INKCPP_BUILD_CLIB INKCPP_NO_EXCEPTIONS INKCPP_NO_RTTI)
     try cpp_flags.appendSlice(b.allocator, &.{ "-DINKCPP_BUILD_CLIB", "-DINKCPP_NO_EXCEPTIONS", "-DINKCPP_NO_RTTI" });
 
     // CMakeLists.txt
-    // if(INKCPP_NO_RTTI)
-    //     add_definitions(-DINKCPP_NO_RTTI)
-    // endif()
-    // if(INKCPP_NO_EXCEPTIONS)
-    //     add_definitions(-DINKCPP_NO_EXCEPTIONS)
-    // endif()
-    // if(INKCPP_NO_STD)
-    //     add_definitions(-DINKCPP_NO_STD)
-    // endif()
-
-    const INK_NO_STD = b.option(bool, "INK_NO_STD", "") orelse false;
+    const INK_NO_STD = b.option(bool, "INK_NO_STD", "Disables the use of C(++) std libs.") orelse false;
     if (INK_NO_STD) {
         try cpp_flags.append(b.allocator, "-DINKCPP_NO_STD");
     }

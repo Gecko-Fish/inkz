@@ -26,16 +26,16 @@ test "Globals" {
 
     // check story
     try std.testing.expectEqualStrings(
-        thread.?.getLine().?,
+        thread.?.getLine(),
         "My name is Jean Passepartout, but my friend's call me Jackie. I'm 23 years old.\n",
     );
-    try std.testing.expectEqualStrings(thread.?.getLine().?, "Foo:23\n");
+    try std.testing.expectEqualStrings(thread.?.getLine(), "Foo:23\n");
 
     // check values in store
     var val = store.?.get("age");
-    try std.testing.expect(std.meta.activeTag(val) == ink.ValueType.int and val.int == 23);
+    try std.testing.expect(std.meta.activeTag(val) == .int and val.int == 23);
     val = store.?.get("friendly_name_of_player");
-    try std.testing.expect(std.meta.activeTag(val) == ink.ValueType.string and std.mem.eql(u8, val.string, "Jackie"));
+    try std.testing.expect(std.meta.activeTag(val) == .string and std.mem.eql(u8, val.string, "Jackie"));
 
     //===== Modifing Globals =====
     try setup();
@@ -50,23 +50,23 @@ test "Globals" {
 
     // check story output
     try std.testing.expectEqualStrings(
-        thread.?.getLine().?,
+        thread.?.getLine(),
         "My name is Jean Passepartout, but my friend's call me Freddy. I'm 30 years old.\n",
     );
-    try std.testing.expectEqualStrings(thread.?.getLine().?, "Foo:30\n");
+    try std.testing.expectEqualStrings(thread.?.getLine(), "Foo:30\n");
 
     // check variable content
     val = store.?.get("age");
-    try std.testing.expect(std.meta.activeTag(val) == ink.ValueType.int and val.int == 30);
+    try std.testing.expect(std.meta.activeTag(val) == .int and val.int == 30);
     val = store.?.get("friendly_name_of_player");
-    try std.testing.expect(std.meta.activeTag(val) == ink.ValueType.string and std.mem.eql(u8, val.string, "Freddy"));
+    try std.testing.expect(std.meta.activeTag(val) == .string and std.mem.eql(u8, val.string, "Freddy"));
     val = store.?.get("concat");
-    try std.testing.expect(std.meta.activeTag(val) == ink.ValueType.string and std.mem.eql(u8, val.string, "Foo:30"));
+    try std.testing.expect(std.meta.activeTag(val) == .string and std.mem.eql(u8, val.string, "Foo:30"));
 
     //===== Fail to set variables with invalid types or non existing variables =====
     try setup();
     val = store.?.get("foo");
-    try std.testing.expect(std.meta.activeTag(val) == ink.ValueType.none);
+    try std.testing.expect(std.meta.activeTag(val) == .none);
     // not existing variable
     val = ink.Value{ .string = "o" };
     try std.testing.expect(!store.?.set("foo", val));

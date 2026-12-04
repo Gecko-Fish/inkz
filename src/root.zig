@@ -13,11 +13,11 @@ fn ccen(comptime T: type, ptr: anytype) !*const T {
 }
 /// Cast to slice and error on null
 fn csen(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]std.meta.Elem(@TypeOf(ptr)) {
-    return std.mem.sliceTo(ptr orelse return NullError, end);
+    return std.mem.span(ptr orelse return NullError, end);
 }
 /// Cast to const slice and error on null
 fn ccsen(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ![]const std.meta.Elem(@TypeOf(ptr)) {
-    return std.mem.sliceTo(ptr orelse return NullError, end);
+    return std.mem.span(ptr orelse return NullError, end);
 }
 
 /// Cast pointer optional
@@ -29,57 +29,46 @@ fn cco(comptime T: type, ptr: anytype) ?*const T {
     return if (ptr) |ptr_| @ptrCast(ptr_) else null;
 }
 /// Cast to slice optional
-fn cso(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ?[]std.meta.Elem(@TypeOf(ptr)) {
-    return if (ptr) |ptr_| std.mem.sliceTo(ptr_, end) else null;
+fn cso(ptr: anytype) ?[]std.meta.Elem(@TypeOf(ptr)) {
+    return if (ptr) |ptr_| std.mem.span(ptr_) else null;
 }
 /// Cast to const slice optional
-fn ccso(ptr: anytype, comptime end: std.meta.Elem(@TypeOf(ptr))) ?[]const std.meta.Elem(@TypeOf(ptr)) {
-    return if (ptr) |ptr_| std.mem.sliceTo(ptr_, end) else null;
+fn ccso(ptr: anytype) ?[]const std.meta.Elem(@TypeOf(ptr)) {
+    return if (ptr) |ptr_| std.mem.span(ptr_) else null;
 }
 
-/// TODO make the direct use of c.InkListIter unnecessary.
-pub const ListIter = struct {
-    const CSource = c.InkListIter;
+pub const ListIter = c.InkListIter;
+// pub const ListIter = struct {
+//     data: ?*const anyopaque = null,
+//     i: i32 = 0,
+//     single_list: i32 = 0,
+//     flag_name: [:0]const u8 = &.{},
+//     list_name: [:0]const u8 = &.{},
 
-    data: ?*const anyopaque = null,
-    i: i32 = 0,
-    single_list: i32 = 0,
-    flag_name: [:0]const u8 = &.{},
-    list_name: [:0]const u8 = &.{},
+//     pub fn toC(self: ListIter) c.InkListIter {
+//         return .{
+//             ._data = self.data,
+//             ._i = @intCast(self.i),
+//             ._single_list = @intCast(self.single_list),
+//             .flag_name = self.flag_name.ptr,
+//             .list_name = self.list_name.ptr,
+//         };
+//     }
 
-    pub fn toC(self: ListIter) c.InkListIter {
-        return .{
-            ._data = self.data,
-            ._i = @intCast(self.i),
-            ._single_list = @intCast(self.single_list),
-            .flag_name = self.flag_name.ptr,
-            .list_name = self.list_name.ptr,
-        };
-    }
+//     pub fn fromC(iter: c.InkListIter) ListIter {
+//         return .{
+//             .data = iter._data,
+//             .i = iter._i,
+//             .single_list = @intCast(iter._single_list),
+//             .flag_name = std.mem.span(iter.flag_name),
+//             .list_name = std.mem.span(iter.list_name),
+//         };
+//     }
 
-    pub fn fromC(iter: c.InkListIter) ListIter {
-        return .{
-            .data = iter._data,
-            .i = iter._i,
-            .single_list = @intCast(iter._single_list),
-            .flag_name = std.mem.sliceTo(iter.flag_name, 0),
-            .list_name = std.mem.sliceTo(iter.list_name, 0),
-        };
-    }
-
-    pub fn cpToC(self: *ListIter, iter: *c.InkListIter) void {
-        iter._data = self.data;
-        iter._i = @intCast(self.i);
-        iter._single_list = @intCast(self.single_list);
-        iter.flag_name = self.flag_name.ptr;
-        iter.list_name = self.list_name.ptr;
-    }
-
-    /// Passing C struct due to ptr conversion difficulty.
-    pub fn next(iter: *c.InkListIter) i32 {
-        return @intCast(c.ink_list_iter_next(iter));
-    }
-};
+//     pub fn next(self: *ListIter) i32 {
+//         return @intCast(c.ink_list_iter_next(self.toC()));
+//     }
+// };
 
 pub const List = opaque {
     pub fn add(self: *List, flag_name: [:0]const u8) void {
@@ -91,13 +80,15 @@ pub const List = opaque {
     pub fn contains(self: *const List, flag_name: [:0]const u8) bool {
         return c.ink_list_contains(@ptrCast(self), flag_name.ptr) == 1;
     }
-    pub fn flags(self: *const List, iter: *ListIter.CSource) i32 {
-        return @intCast(c.ink_list_flags(@ptrCast(self), iter));
+    pub fn hasFlags(self: *const List, iter: *ListIter) bool {
+        return c.ink_list_flags(@ptrCast(self), iter) == 1;
     }
-    pub fn flagsFrom(self: *const List, list_name: [:0]const u8, iter: *ListIter.CSource) i32 {
-        return @intCast(c.ink_list_flags_from(@ptrCast(self), list_name.ptr, iter));
+    pub fn hasFlagsFrom(self: *const List, list_name: [:0]const u8, iter: *ListIter) bool {
+        return c.ink_list_flags_from(@ptrCast(self), list_name.ptr, iter) == 1;
     }
 };
+
+pub const Observer = c.InkObserver;
 
 pub const Globals = opaque {
     pub fn delete(self: *Globals) void {
@@ -134,13 +125,13 @@ pub const WhitespaceMode = enum(u1) {
 
 pub const Choice = opaque {
     pub fn text(self: *const Choice) ?[]const u8 {
-        return ccso(c.ink_choice_text(@ptrCast(self)), 0);
+        return ccso(c.ink_choice_text(@ptrCast(self)));
     }
     pub fn numTags(self: *const Choice) u32 {
         return @intCast(c.ink_choice_num_tags(@ptrCast(self)));
     }
     pub fn tag(self: *const Choice, index: i32) ?[]const u8 {
-        return ccso(c.ink_choice_get_tag(@ptrCast(self), @intCast(index)), 0);
+        return ccso(c.ink_choice_get_tag(@ptrCast(self), @intCast(index)));
     }
 };
 
@@ -206,15 +197,14 @@ pub const Runner = opaque {
     pub fn canContinue(self: *const Runner) bool {
         return c.ink_runner_can_continue(@ptrCast(self)) == 1;
     }
-    /// runner_impl.cpp: inkAssert(_output.is_empty(), "Output should be empty after getline!");
-    pub fn getLine(self: *Runner) ?[]const u8 {
-        return ccso(c.ink_runner_get_line(@ptrCast(self)), 0);
+    pub fn getLine(self: *Runner) []const u8 {
+        return ccso(c.ink_runner_get_line(@ptrCast(self))).?;
     }
     pub fn numTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_tags(@ptrCast(self)));
     }
     pub fn tag(self: *const Runner, index: i32) ?[]const u8 {
-        return ccso(c.ink_runner_tag(@ptrCast(self), @intCast(index)), 0);
+        return ccso(c.ink_runner_tag(@ptrCast(self), @intCast(index)));
     }
     pub fn numKnotTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_knot_tags(@ptrCast(self)));
@@ -226,13 +216,13 @@ pub const Runner = opaque {
         return c.ink_runner_move_to(@ptrCast(self), path);
     }
     pub fn knotTag(self: *const Runner, index: i32) ?[]const u8 {
-        return ccso(c.ink_runner_knot_tag(@ptrCast(self), @intCast(index)), 0);
+        return ccso(c.ink_runner_knot_tag(@ptrCast(self), @intCast(index)));
     }
     pub fn numGlobalTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_global_tags(@ptrCast(self)));
     }
     pub fn globalTag(self: *const Runner, index: i32) ?[]const u8 {
-        return ccso(c.ink_runner_global_tag(@ptrCast(self), @intCast(index)), 0);
+        return ccso(c.ink_runner_global_tag(@ptrCast(self), @intCast(index)));
     }
     pub fn numChoices(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_choices(@ptrCast(self)));
@@ -311,7 +301,7 @@ pub const Value = union(ValueType) {
                 return Value{ .int = value.unnamed_0.int32_v };
             },
             .string => {
-                return Value{ .string = std.mem.sliceTo(value.unnamed_0.string_v, 0) };
+                return Value{ .string = std.mem.span(value.unnamed_0.string_v) };
             },
             .float => {
                 return Value{ .float = value.unnamed_0.float_v };
@@ -354,8 +344,9 @@ pub const Story = opaque {
     pub fn fromFile(filename: [:0]const u8) !*Story {
         return try cen(Story, c.ink_story_from_file(@ptrCast(filename)));
     }
-    /// freeOnDestroy potential issue with C vs Zig ownership of data.
-    pub fn fromBinary(data: [:0]const u8, freeOnDestroy: bool) !*Story {
+    /// Note: data will be freed on destory
+    pub fn fromBinary(data: [:0]const u8) !*Story {
+        const freeOnDestroy = true;
         return try cen(Story, c.ink_story_from_binary(@ptrCast(data.ptr), data.len, freeOnDestroy));
     }
     pub fn delete(self: *Story) void {
@@ -374,8 +365,6 @@ pub const Story = opaque {
         return try cen(Runner, c.ink_story_new_runner_from_snapshot(@ptrCast(self), @ptrCast(snapshot), @ptrCast(store), @intCast(runner_id)));
     }
 };
-
-pub const Observer = c.InkObserver;
 
 // Forces semantic analysis of every wrapper method, so a signature drift
 // against the C API is caught by `zig build test` even for methods no test
