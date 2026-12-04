@@ -31,7 +31,7 @@ test "Lists" {
             try std.testing.expect(hits[0] and hits[1] and hits[2]);
         }
     }
-    // through all animals in list
+    // through all colors in list
     {
         var hits = [_]bool{false} ** 2;
         if (list.hasFlagsFrom("colors", &iter)) {
