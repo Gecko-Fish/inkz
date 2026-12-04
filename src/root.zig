@@ -125,13 +125,13 @@ pub const Choice = opaque {
 pub const ExternalFunction = fn (values: []const Value) Value;
 pub const ExternalFunctionVoid = fn (values: []const Value) void;
 
-// Note: also treats no return type as void
-fn fnIsVoid(comptime function: anytype) bool {
-    return if (@typeInfo(@TypeOf(function)).@"fn".return_type) |T_| (if (T_ == void) true else false) else true; //TODO return is_void on null might not be correct
+fn fnIsVoid(comptime function: anytype) ?bool {
+    return if (@typeInfo(@TypeOf(function)).@"fn".return_type) |T_| T_ == void else null;
 }
 
 fn ExFnWrapType(comptime function: anytype) type {
-    if (fnIsVoid(function)) {
+    const is_void = fnIsVoid(function) orelse @compileError("Function has unknown return type");
+    if (is_void) {
         if (@TypeOf(function) != ExternalFunctionVoid) @compileError("Function does not match signature");
         return c.InkExternalFunctionVoid;
     } else {
@@ -143,7 +143,7 @@ fn ExFnWrapType(comptime function: anytype) type {
 const ExternalFunctionArgLimit = 1000; // TODO
 /// External function to C
 fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
-    const is_void = comptime fnIsVoid(function);
+    const is_void = comptime fnIsVoid(function) orelse @compileError("Function has unknown return type");
     return &struct {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
             var buf: [ExternalFunctionArgLimit]Value = undefined;
@@ -272,9 +272,9 @@ pub const Value = union(ValueType) {
     bool: bool,
     uint: u32,
     int: i32,
-    string: [:0]const u8,
+    string: []const u8,
     float: f32,
-    list: ?*List,
+    list: *List,
 
     fn fromC(value: c.InkValue) Value {
         const tag: ValueType = @enumFromInt(value.type);
@@ -298,7 +298,7 @@ pub const Value = union(ValueType) {
                 return Value{ .float = value.unnamed_0.float_v };
             },
             .list => {
-                return Value{ .list = if (value.unnamed_0.list_v) |v_| @as(*List, @ptrCast(v_)) else null };
+                return Value{ .list = if (value.unnamed_0.list_v) |v_| @as(*List, @ptrCast(v_)) else unreachable };
             },
         }
     }
@@ -325,7 +325,7 @@ pub const Value = union(ValueType) {
                 return c.InkValue{ .type = t, .unnamed_0 = .{ .float_v = v } };
             },
             .list => |v| {
-                return c.InkValue{ .type = t, .unnamed_0 = .{ .list_v = if (v) |v_| @as(*c.HInkList, @ptrCast(v_)) else null } };
+                return c.InkValue{ .type = t, .unnamed_0 = .{ .list_v = @as(*c.HInkList, @ptrCast(v)) } };
             },
         }
     }

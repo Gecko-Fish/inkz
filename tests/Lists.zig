@@ -9,7 +9,7 @@ test "Lists" {
 
     const val = store.get("list");
     try std.testing.expect(std.meta.activeTag(val) == .list);
-    var list = val.list.?;
+    var list = val.list;
 
     var iter = ink.ListIter{};
 
