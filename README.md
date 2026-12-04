@@ -80,8 +80,6 @@ fn ink_add(argv: []const ink.Value) ink.Value {
 }
 
 fn example(io: std.Io) !void {
-    // test.bin is precompiled ahead of time (e.g. via inkcpp_cl) since the clib
-    // package does not include the compiler
     const story = try ink.Story.fromFile(EXAMPLE_PATH);
     const runner = try story.runner(null);
 
