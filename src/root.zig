@@ -168,6 +168,10 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
 }
 
 pub const hash_t = c.ink_hash_t;
+pub fn hashString(str: [:0]const u8) hash_t {
+    return c.ink_hash_string(str.ptr);
+}
+
 pub const Runner = opaque {
     pub fn delete(self: *Runner) void {
         c.ink_runner_delete(@ptrCast(self));
