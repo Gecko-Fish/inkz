@@ -40,7 +40,7 @@ fn ccso(ptr: anytype) ?[]const std.meta.Elem(@TypeOf(ptr)) {
 pub const ListIter = struct {
     _iter: c.InkListIter = .{},
 
-    pub fn toC(self: *ListIter) *c.InkListIter {
+    fn toC(self: *ListIter) *c.InkListIter {
         return &self._iter;
     }
     pub fn getFlagName(self: ListIter) []const u8 {
@@ -276,7 +276,7 @@ pub const Value = union(ValueType) {
     float: f32,
     list: ?*List,
 
-    pub fn fromC(value: c.InkValue) Value {
+    fn fromC(value: c.InkValue) Value {
         const tag: ValueType = @enumFromInt(value.type);
         switch (tag) {
             .none => {
@@ -303,7 +303,7 @@ pub const Value = union(ValueType) {
         }
     }
 
-    pub fn toC(self: Value) c.InkValue {
+    fn toC(self: Value) c.InkValue {
         const t: c_uint = @intFromEnum(self);
         switch (self) {
             .none => {

@@ -78,6 +78,18 @@ fn addUpstreamCSource(mod: *std.Build.Module, upstream: *std.Build.Dependency, f
     mod.addIncludePath(upstream.path("inkcpp_c/include"));
 }
 
+fn createTest(b: *std.Build, name: []const u8, path: std.Build.LazyPath, import: *std.Build.Module, target: ?std.Build.ResolvedTarget, optimize: ?std.builtin.OptimizeMode, step: *std.Build.Step) !void {
+    var test_mod = b.addModule(name, .{
+        .root_source_file = path.path(b, try std.mem.join(b.allocator, "", &.{ name, ".zig" })),
+        .target = target,
+        .optimize = optimize,
+    });
+    test_mod.addImport("inkz", import);
+
+    const test_run = b.addRunArtifact(b.addTest(.{ .root_module = test_mod }));
+    step.dependOn(&test_run.step);
+}
+
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -228,16 +240,4 @@ pub fn build(b: *std.Build) !void {
     try createTest(b, "Snapshot", test_path, mod, target, optimize, test_step);
     try createTest(b, "Tags", test_path, mod, target, optimize, test_step);
     try createTest(b, "WhitespaceMode", test_path, mod, target, optimize, test_step);
-}
-
-fn createTest(b: *std.Build, name: []const u8, path: std.Build.LazyPath, import: *std.Build.Module, target: ?std.Build.ResolvedTarget, optimize: ?std.builtin.OptimizeMode, step: *std.Build.Step) !void {
-    var test_mod = b.addModule(name, .{
-        .root_source_file = path.path(b, try std.mem.join(b.allocator, "", &.{ name, ".zig" })),
-        .target = target,
-        .optimize = optimize,
-    });
-    test_mod.addImport("inkz", import);
-
-    const test_run = b.addRunArtifact(b.addTest(.{ .root_module = test_mod }));
-    step.dependOn(&test_run.step);
 }
