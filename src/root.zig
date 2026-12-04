@@ -179,7 +179,7 @@ pub const Runner = opaque {
     pub fn setSeed(self: *Runner, seed: u32) void {
         c.ink_runner_set_rng_seed(@ptrCast(self), seed);
     }
-    pub fn whitespace_mode(self: *Runner, mode: WhitespaceMode) void {
+    pub fn whitespaceMode(self: *Runner, mode: WhitespaceMode) void {
         c.ink_runner_set_whitespace_mode(@ptrCast(self), @intCast(@intFromEnum(mode)));
     }
     pub fn snapshot(self: *const Runner) !*Snapshot {

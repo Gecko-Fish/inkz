@@ -14,15 +14,15 @@ test "WhitespaceMode" {
 
     // with INK_WHITESPACE_KEEP_RUNS the runs survive, in lines and in choice text
     const keep = try story.runner(store);
-    keep.whitespace_mode(ink.WhitespaceMode.keep_runs);
+    keep.whitespaceMode(ink.WhitespaceMode.keep_runs);
     try std.testing.expectEqualStrings(keep.getLine(), "A    B\n");
     try std.testing.expect(keep.numChoices() == 1);
     try std.testing.expectEqualStrings(keep.getChoice(0).?.text().?, "Pick   me");
 
     // setting it back gives the default again
     const back = try story.runner(store);
-    back.whitespace_mode(ink.WhitespaceMode.keep_runs);
-    back.whitespace_mode(ink.WhitespaceMode.collapse);
+    back.whitespaceMode(ink.WhitespaceMode.keep_runs);
+    back.whitespaceMode(ink.WhitespaceMode.collapse);
     back.setSeed(1337);
     store.setSeed(1337);
     try std.testing.expectEqualStrings(back.getLine(), "A B\n");
