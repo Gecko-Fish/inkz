@@ -75,10 +75,10 @@ test "Tags" {
     var choice: *const ink.Choice = undefined;
     choice = runner.getChoice(0).?;
     try std.testing.expect(choice.numTags() == 0);
-    try std.testing.expectEqualStrings(choice.text().?, "a");
+    try std.testing.expectEqualStrings(choice.text(), "a");
     choice = runner.getChoice(1).?;
     try std.testing.expect(choice.numTags() == 2);
-    try std.testing.expectEqualStrings(choice.text().?, "b");
+    try std.testing.expectEqualStrings(choice.text(), "b");
     try std.testing.expectEqualStrings(choice.tag(0).?, "choice_tag_b");
     try std.testing.expectEqualStrings(choice.tag(1).?, "choice_tag_b_2");
 
@@ -97,16 +97,16 @@ test "Tags" {
     try std.testing.expect(runner.numChoices() == 3);
     choice = runner.getChoice(0).?;
     try std.testing.expect(choice.numTags() == 0);
-    try std.testing.expectEqualStrings(choice.text().?, "e");
+    try std.testing.expectEqualStrings(choice.text(), "e");
     choice = runner.getChoice(1).?;
-    try std.testing.expectEqualStrings(choice.text().?, "f with detail");
+    try std.testing.expectEqualStrings(choice.text(), "f with detail");
     try std.testing.expect(choice.numTags() == 4);
     try std.testing.expectEqualStrings(choice.tag(0).?, "shared_tag");
     try std.testing.expectEqualStrings(choice.tag(1).?, "shared_tag_2");
     try std.testing.expectEqualStrings(choice.tag(2).?, "choice_tag");
     try std.testing.expectEqualStrings(choice.tag(3).?, "choice_tag_2");
     choice = runner.getChoice(2).?;
-    try std.testing.expectEqualStrings(choice.text().?, "g");
+    try std.testing.expectEqualStrings(choice.text(), "g");
     try std.testing.expect(choice.numTags() == 1);
     try std.testing.expectEqualStrings(choice.tag(0).?, "choice_tag_g");
     try std.testing.expect(!runner.canContinue());

@@ -12,7 +12,7 @@ fn check_end(runner: *ink.Runner) void {
 }
 
 inline fn CHECK_CHOICE(RUNNER: *ink.Runner, IDX: i32, STR: []const u8) !void {
-    try std.testing.expectEqualStrings(RUNNER.getChoice(IDX).?.text().?, STR);
+    try std.testing.expectEqualStrings(RUNNER.getChoice(IDX).?.text(), STR);
 }
 inline fn CHECK_NEXT_LINE(RUNNER: *ink.Runner, STR: []const u8) !void {
     try std.testing.expectEqualStrings(RUNNER.getLine(), STR);

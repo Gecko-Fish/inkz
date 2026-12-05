@@ -61,5 +61,5 @@ test "Lists" {
     try std.testing.expectEqualStrings(runner.getLine(), "cat, snake\n");
     try std.testing.expect(runner.numChoices() == 2);
     const choice = runner.getChoice(0).?;
-    try std.testing.expectEqualStrings(choice.text().?, "list: bird, white, red");
+    try std.testing.expectEqualStrings(choice.text(), "list: bird, white, red");
 }

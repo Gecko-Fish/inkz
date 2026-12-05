@@ -111,8 +111,8 @@ pub const WhitespaceMode = enum(u1) {
 };
 
 pub const Choice = opaque {
-    pub fn text(self: *const Choice) ?[]const u8 {
-        return ccso(c.ink_choice_text(@ptrCast(self)));
+    pub fn text(self: *const Choice) []const u8 {
+        return ccso(c.ink_choice_text(@ptrCast(self))) orelse "";
     }
     pub fn numTags(self: *const Choice) u32 {
         return @intCast(c.ink_choice_num_tags(@ptrCast(self)));
@@ -189,7 +189,7 @@ pub const Runner = opaque {
         return c.ink_runner_can_continue(@ptrCast(self)) == 1;
     }
     pub fn getLine(self: *Runner) []const u8 {
-        return ccso(c.ink_runner_get_line(@ptrCast(self))).?;
+        return ccso(c.ink_runner_get_line(@ptrCast(self))) orelse "";
     }
     pub fn numTags(self: *const Runner) u32 {
         return @intCast(c.ink_runner_num_tags(@ptrCast(self)));
@@ -236,6 +236,15 @@ pub const Runner = opaque {
 };
 
 pub const Snapshot = opaque {
+    pub fn fromFile(filename: [:0]const u8) !*Snapshot {
+        return try cen(Snapshot, c.ink_snapshot_from_file(@ptrCast(filename)));
+    }
+    /// It may be required to call `free` once the memory is no longer needed, to avoid a resource leak.
+    /// Note that this is not handled by `Snapshot.delete` when reading from binary data.
+    pub fn fromBinary(data: [:0]const u8) !*Snapshot {
+        const freeOnDestroy = false; // Zig is passing this memory in so zig must free it
+        return try cen(Snapshot, c.ink_snapshot_from_binary(@ptrCast(data.ptr), data.len, freeOnDestroy));
+    }
     pub fn numRunners(self: *const Snapshot) u32 {
         return @intCast(c.ink_snapshot_num_runners(@ptrCast(self)));
     }
@@ -335,9 +344,10 @@ pub const Story = opaque {
     pub fn fromFile(filename: [:0]const u8) !*Story {
         return try cen(Story, c.ink_story_from_file(@ptrCast(filename)));
     }
-    /// Note: data will be freed on destory
+    /// It may be required to call `free` once the memory is no longer needed, to avoid a resource leak.
+    /// Note that this is not handled by `Story.delete` when reading from binary data.
     pub fn fromBinary(data: [:0]const u8) !*Story {
-        const freeOnDestroy = true;
+        const freeOnDestroy = false; // Zig is passing this memory in so zig must free it
         return try cen(Story, c.ink_story_from_binary(@ptrCast(data.ptr), data.len, freeOnDestroy));
     }
     pub fn delete(self: *Story) void {

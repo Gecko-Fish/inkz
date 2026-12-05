@@ -92,7 +92,7 @@ fn example(io: std.Io) !void {
         if (runner.numChoices() == 0)
             break;
         for (0..runner.numChoices()) |i| {
-            std.debug.print("{}. {s}\n", .{ i, runner.getChoice(@intCast(i)).?.text().? });
+            std.debug.print("{}. {s}\n", .{ i, runner.getChoice(@intCast(i)).?.text() });
         }
 
         var id: i32 = 0;
@@ -105,6 +105,8 @@ fn example(io: std.Io) !void {
 ```
 
 Write 0 and press enter produces:
+>Hello back!
+>
 >Nice to hear from you!
 
 Write 1 and press enter produces:
