@@ -98,6 +98,7 @@ pub fn build(b: *std.Build) !void {
     const mod = b.addModule("inkz", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
+        .optimize = optimize,
         .link_libcpp = true,
         .sanitize_c = .off,
     });
@@ -224,6 +225,11 @@ pub fn build(b: *std.Build) !void {
 
     const inkcpp_cl_step = b.step("inkcl", "Compile ink files");
     inkcpp_cl_step.dependOn(&inkcpp_cl_run.step);
+
+    // `zig build inkcl -- arg1 arg2 etc`
+    if (b.args) |args| {
+        inkcpp_cl_run.addArgs(args);
+    }
 
     // tests
     const test_step = b.step("test", "Run tests");
