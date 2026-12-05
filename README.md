@@ -8,6 +8,8 @@ You can find inklecate and the commandline compiler in [inkcpp releases](https:/
 
 `zig build inkcl -Dinklecate="<path>" -Dinkfile="<path to .ink or .json>"` compiles either kind to .bin with inklecate.
 
+`-Dinkout="<path.bin>"` optionally sets the ouput path.
+
 `zig build inkcl -- --inklecate "<path>" "<path to .ink or .json>"` Here `--` is used to pass arguments directly to inkcpp_cl. The input file is always the last argument. This does not support file change detection as zig build arguments do.
 
 ### Tests
