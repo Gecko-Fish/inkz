@@ -133,12 +133,14 @@ fn ExFnWrapType(comptime function: anytype) type {
         .@"fn" => {},
         else => @compileError("Function type was expected"),
     }
+    const fn_info = @typeInfo(fn_t).@"fn";
 
-    for (@typeInfo(fn_t).@"fn".params) |param| {
+    const return_t = fn_info.return_type orelse @compileError("Function has unknown return type");
+    if (return_t != Value and Value.intFromType(return_t) == null) @compileError("Function return is not one of the Value types (Value, bool, u32, i32, []const u8, f32, *List)");
+
+    for (fn_info.params) |param| {
         const argv_t = param.type orelse @compileError("Function has unknown paramater type");
-        if (std.mem.find(type, &.{ Value, bool, u32, i32, []const u8, f32, *List }, &.{argv_t}) == null) {
-            @compileError("Function paramater is not one of the Value types (bool, u32, i32, []const u8, f32, *List)");
-        }
+        if (argv_t != Value and Value.intFromType(argv_t) == null) @compileError("Function paramater is not one of the Value types (Value, bool, u32, i32, []const u8, f32, *List)");
     }
 
     if (isFnVoid(fn_t)) {
@@ -308,18 +310,49 @@ pub const Value = union(ValueType) {
     pub fn init(value: anytype) Value {
         switch (@typeInfo(@TypeOf(value))) {
             .null => return Value{ .none = {} },
-            else => {
-                switch (@TypeOf(value)) {
-                    bool => return Value{ .bool = value },
-                    u32 => return Value{ .uint = value },
-                    i32 => return Value{ .int = value },
-                    []const u8 => return Value{ .string = value },
-                    f32 => return Value{ .float = value },
-                    *List => return Value{ .list = value },
-                    else => @panic("Unexpected type"),
-                }
+            .bool => return Value{ .bool = value },
+            .int => |info| switch (info.signedness) {
+                .unsigned => return Value{ .uint = @intCast(value) },
+                .signed => return Value{ .int = @intCast(value) },
             },
+            .float => return Value{ .float = @floatCast(value) },
+            .pointer => |info| switch (info.size) {
+                .one => switch (@typeInfo(info.child)) {
+                    .@"struct" => switch (info.child) {
+                        List => return Value{ .list = value },
+                        else => @panic("Unexpected pointer to struct"),
+                    },
+                    .array => switch (@typeInfo(info.child).array.child) { // info.child is the parrent array so look at its child type
+                        u8 => return Value{ .string = value }, // coercion to slice
+                        else => @panic("Unexpected array"),
+                    },
+                    else => @panic("Unexpected pointer to one"),
+                },
+                .slice => switch (info.child) {
+                    u8 => return Value{ .string = value },
+                    else => @panic("Unexpected slice type"),
+                },
+                .many, .c => if (info.sentinel()) |end| {
+                    return Value{ .string = std.mem.sliceTo(value, end) };
+                } else {
+                    @panic("Pointer to many must have a sentinel to cast");
+                },
+            },
+            else => @panic("Unexpected type"),
         }
+    }
+
+    fn types() []const type {
+        const fields = @typeInfo(Value).@"union".fields;
+        var _types: [fields.len]type = undefined;
+        for (fields, 0..) |field, i| {
+            _types[i] = field.type;
+        }
+        return _types[0..fields.len];
+    }
+
+    fn intFromType(T: type) ?usize {
+        return if (std.mem.find(type, Value.types(), &.{T})) |idx| idx else null;
     }
 
     fn initComptime(comptime T: type, value: anytype) Value {
