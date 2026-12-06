@@ -122,45 +122,57 @@ pub const Choice = opaque {
     }
 };
 
-pub const ExternalFunction = fn (values: []const Value) Value;
-pub const ExternalFunctionVoid = fn (values: []const Value) void;
-
-fn fnIsVoid(comptime function: anytype) ?bool {
-    return if (@typeInfo(@TypeOf(function)).@"fn".return_type) |T_| T_ == void else null;
+// External function signature validation
+fn fnIsVoid(comptime fn_t: type) ?bool {
+    return if (@typeInfo(fn_t).@"fn".return_type) |T_| T_ == void else null;
 }
 
 fn ExFnWrapType(comptime function: anytype) type {
-    const is_void = fnIsVoid(function) orelse @compileError("Function has unknown return type");
+    const fn_t = @TypeOf(function);
+    switch (@typeInfo(fn_t)) {
+        .@"fn" => {},
+        else => @compileError("Function type was expected"),
+    }
+
+    for (@typeInfo(fn_t).@"fn".params) |param| {
+        const argv_t = param.type orelse @compileError("Function has unknown paramater type");
+        if (argv_t != Value) @compileError("Function paramater is not of type Value");
+    }
+
+    const is_void = fnIsVoid(fn_t) orelse @compileError("Function has unknown return type");
     if (is_void) {
-        if (@TypeOf(function) != ExternalFunctionVoid) @compileError("Function does not match signature");
         return c.InkExternalFunctionVoid;
     } else {
-        if (@TypeOf(function) != ExternalFunction) @compileError("Function does not match signature");
         return c.InkExternalFunction;
     }
 }
 
-const ExternalFunctionArgLimit = 1000; // TODO
 /// External function to C
 fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
-    const is_void = comptime fnIsVoid(function) orelse @compileError("Function has unknown return type");
+    const fn_t = @TypeOf(function);
+    const is_void = comptime fnIsVoid(fn_t).?;
     return &struct {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
-            var buf: [ExternalFunctionArgLimit]Value = undefined;
-            var len: usize = 0;
-            if (argv) |argv_| {
-                const cvals: []const c.InkValue = argv_[0..@intCast(argc)];
-                len = cvals.len;
-                std.debug.assert(len <= buf.len);
-                for (0..len) |i| {
-                    buf[i] = Value.fromC(cvals[i]);
+            const nparms = @typeInfo(fn_t).@"fn".params.len;
+            if (nparms != argc) std.debug.panic("External function parameter count mismatch: Requested: {}, Received: {}", .{ nparms, argc });
+
+            const input_t = @Tuple(&[_]type{Value} ** nparms);
+            var inputs = [_]Value{undefined} ** nparms;
+
+            if (nparms > 0) {
+                if (argv) |argv_| {
+                    for (0..@intCast(argc)) |i| {
+                        inputs[i] = Value.fromC(argv_[i]);
+                    }
                 }
             }
 
+            const tuple: *input_t = @ptrCast(&inputs);
+
             if (is_void) {
-                function(buf[0..len]);
+                @call(.auto, function, tuple.*);
             } else {
-                const v: Value = function(buf[0..len]);
+                const v: Value = @call(.auto, function, tuple.*);
                 return v.toC();
             }
         }
@@ -219,18 +231,17 @@ pub const Runner = opaque {
         return @intCast(c.ink_runner_num_choices(@ptrCast(self)));
     }
     pub fn getChoice(self: *const Runner, index: i32) ?*const Choice {
-        if (index >= self.numChoices()) return null; // out of bounds (runner_impl calls inkAssert)
         return cco(Choice, c.ink_runner_get_choice(@ptrCast(self), @intCast(index)));
     }
     pub fn choose(self: *Runner, index: i32) void {
         c.ink_runner_choose(@ptrCast(self), @intCast(index));
     }
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
-    pub fn bindVoid(self: *Runner, fn_name: [:0]const u8, comptime callback: ExternalFunctionVoid, lookaheadsafe: bool) void {
+    pub fn bindVoid(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
         c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
     }
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
-    pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: ExternalFunction, lookaheadsafe: bool) void {
+    pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
         c.ink_runner_bind(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
     }
 };
@@ -316,7 +327,7 @@ pub const Value = union(ValueType) {
         const t: c_uint = @intFromEnum(self);
         switch (self) {
             .none => {
-                return c.InkValue{ .type = t }; // This is probably unexpected behavior. "none" is included as a value type but is not in the C union.
+                return c.InkValue{ .type = t };
             },
             .bool => |v| {
                 return c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intCast(@intFromBool(v)) } };

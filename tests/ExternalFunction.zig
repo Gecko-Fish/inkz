@@ -4,9 +4,9 @@ const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
 
 var cnt_my_sqrt: i32 = 0;
 
-fn my_sqrt(values: []const ink.Value) ink.Value {
+fn my_sqrt(value: ink.Value) ink.Value {
     cnt_my_sqrt += 1;
-    var v = values[0];
+    var v = value;
     switch (v) {
         .float => {
             v.float = std.math.sqrt(v.float);
@@ -26,8 +26,7 @@ fn my_sqrt(values: []const ink.Value) ink.Value {
 
 var cnt_greeting: i32 = 0;
 
-fn greeting(values: []const ink.Value) ink.Value {
-    _ = values;
+fn greeting() ink.Value {
     cnt_greeting += 1;
     const v = ink.Value{ .string = "Hohooh" };
     return v;
