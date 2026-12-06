@@ -136,7 +136,9 @@ fn ExFnWrapType(comptime function: anytype) type {
 
     for (@typeInfo(fn_t).@"fn".params) |param| {
         const argv_t = param.type orelse @compileError("Function has unknown paramater type");
-        if (argv_t != Value) @compileError("Function paramater is not of type Value");
+        if (std.mem.find(type, &.{ Value, bool, u32, i32, []const u8, f32, *List }, &.{argv_t}) == null) {
+            @compileError("Function paramater is not one of type ValueType");
+        }
     }
 
     const is_void = fnIsVoid(fn_t) orelse @compileError("Function has unknown return type");
@@ -155,16 +157,28 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
             const nparms = @typeInfo(fn_t).@"fn".params.len;
             if (nparms != argc) std.debug.panic("External function parameter count mismatch: Outer: {}, Inner: {}", .{ nparms, argc });
-            var inputs: @Tuple(&[_]type{Value} ** nparms) = undefined;
+
+            const inputs_t = std.meta.ArgsTuple(fn_t);
+            var inputs: inputs_t = undefined;
             inline for (0..nparms) |i| {
-                inputs[i] = Value.fromC(argv[i]);
+                switch (@typeInfo(inputs_t).@"struct".fields[i].type) {
+                    Value => inputs[i] = Value.fromC(argv[i]),
+                    // Expose values from union
+                    bool => inputs[i] = argv[i].unnamed_0.bool_v,
+                    u32 => inputs[i] = argv[i].unnamed_0.uint32_v,
+                    i32 => inputs[i] = argv[i].unnamed_0.int32_v,
+                    []const u8 => inputs[i] = argv[i].unnamed_0.string_v,
+                    f32 => inputs[i] = argv[i].unnamed_0.float_v,
+                    *List => inputs[i] = argv[i].unnamed_0.list_v.?,
+                    else => unreachable, // Prevalidated
+                }
             }
 
             if (is_void) {
                 @call(.auto, function, inputs);
             } else {
-                const v: Value = @call(.auto, function, inputs);
-                return v.toC();
+                const v = @call(.auto, function, inputs);
+                return if (@TypeOf(v) == Value) v.toC() else Value.init(v).toC();
             }
         }
     }.callback;
@@ -286,6 +300,23 @@ pub const Value = union(ValueType) {
     string: []const u8,
     float: f32,
     list: *List,
+
+    pub fn init(value: anytype) Value {
+        switch (@typeInfo(@TypeOf(value))) {
+            .null => return Value{ .none = {} },
+            else => {
+                switch (@TypeOf(value)) {
+                    bool => return Value{ .bool = value },
+                    u32 => return Value{ .uint = value },
+                    i32 => return Value{ .int = value },
+                    []const u8 => return Value{ .string = value },
+                    f32 => return Value{ .float = value },
+                    *List => return Value{ .list = value },
+                    else => @panic("Unexpected type"),
+                }
+            },
+        }
+    }
 
     fn fromC(value: c.InkValue) Value {
         const tag: ValueType = @enumFromInt(value.type);
