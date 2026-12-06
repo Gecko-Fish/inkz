@@ -154,7 +154,7 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
     return &struct {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
             const nparms = @typeInfo(fn_t).@"fn".params.len;
-            if (nparms != argc) std.debug.panic("External function parameter count mismatch: Requested: {}, Received: {}", .{ nparms, argc });
+            if (nparms != argc) std.debug.panic("External function parameter count mismatch: Outer: {}, Inner: {}", .{ nparms, argc });
             var inputs: @Tuple(&[_]type{Value} ** nparms) = undefined;
             inline for (0..nparms) |i| {
                 inputs[i] = Value.fromC(argv[i]);
