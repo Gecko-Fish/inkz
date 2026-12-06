@@ -373,7 +373,7 @@ pub const Value = union(ValueType) {
                     []const u8 => return Value{ .string = value },
                     f32 => return Value{ .float = value },
                     *List => return Value{ .list = value },
-                    else => @panic("Unexpected type"),
+                    else => @compileError("Unexpected type"),
                 }
             },
         }
