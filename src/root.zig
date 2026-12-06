@@ -123,8 +123,8 @@ pub const Choice = opaque {
 };
 
 // External function signature validation
-fn fnIsVoid(comptime fn_t: type) ?bool {
-    return if (@typeInfo(fn_t).@"fn".return_type) |T_| T_ == void else null;
+inline fn isFnVoid(comptime fn_t: type) bool {
+    return if (@typeInfo(fn_t).@"fn".return_type) |T_| T_ == void else @compileError("Function has unknown return type");
 }
 
 fn ExFnWrapType(comptime function: anytype) type {
@@ -141,8 +141,7 @@ fn ExFnWrapType(comptime function: anytype) type {
         }
     }
 
-    const is_void = fnIsVoid(fn_t) orelse @compileError("Function has unknown return type");
-    if (is_void) {
+    if (isFnVoid(fn_t)) {
         return c.InkExternalFunctionVoid;
     } else {
         return c.InkExternalFunction;
@@ -152,7 +151,7 @@ fn ExFnWrapType(comptime function: anytype) type {
 /// External function to C
 fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
     const fn_t = @TypeOf(function);
-    const is_void = comptime fnIsVoid(fn_t).?;
+    const is_void = isFnVoid(fn_t);
     return &struct {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
             const nparms = @typeInfo(fn_t).@"fn".params.len;
@@ -241,13 +240,15 @@ pub const Runner = opaque {
     pub fn choose(self: *Runner, index: i32) void {
         c.ink_runner_choose(@ptrCast(self), @intCast(index));
     }
-    /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
-    pub fn bindVoid(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
-        c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
-    }
+    /// callback: `fn(arg1: Value, arg2: Value, ...) Value`. The Value union can be unwrapped using the function signature. For example: `fn intToStr(int: i32) []const u8`.
+    ///
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
     pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
-        c.ink_runner_bind(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
+        if (isFnVoid(@TypeOf(callback))) {
+            c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
+        } else {
+            c.ink_runner_bind(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
+        }
     }
 };
 
