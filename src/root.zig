@@ -44,10 +44,10 @@ pub const ListIter = struct {
         return &self._iter;
     }
     pub fn getFlagName(self: ListIter) []const u8 {
-        return std.mem.span(self._iter.flag_name);
+        return ccso(self._iter.flag_name) orelse "";
     }
     pub fn getListName(self: ListIter) []const u8 {
-        return std.mem.span(self._iter.list_name);
+        return ccso(self._iter.list_name) orelse "";
     }
     pub fn next(self: *ListIter) bool {
         return self.toC().next() == 1;
@@ -174,7 +174,7 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
                     []const u8 => inputs[i] = value.string,
                     f32 => inputs[i] = value.float,
                     *List => inputs[i] = value.list,
-                    else => unreachable, // Prevalidated
+                    else => @compileError("Unexpected type"),
                 }
             }
 
@@ -201,7 +201,7 @@ pub const Runner = opaque {
         c.ink_runner_set_rng_seed(@ptrCast(self), seed);
     }
     pub fn whitespaceMode(self: *Runner, mode: WhitespaceMode) void {
-        c.ink_runner_set_whitespace_mode(@ptrCast(self), @intCast(@intFromEnum(mode)));
+        c.ink_runner_set_whitespace_mode(@ptrCast(self), @intFromEnum(mode));
     }
     pub fn snapshot(self: *const Runner) !*Snapshot {
         return try cen(Snapshot, c.ink_runner_create_snapshot(@ptrCast(self)));
@@ -250,9 +250,9 @@ pub const Runner = opaque {
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
     pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
         if (isFnVoid(@TypeOf(callback))) {
-            c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
+            c.ink_runner_bind_void(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intFromBool(lookaheadsafe));
         } else {
-            c.ink_runner_bind(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intCast(@intFromBool(lookaheadsafe)));
+            c.ink_runner_bind(@ptrCast(self), fn_name.ptr, ExFnWrap(callback), @intFromBool(lookaheadsafe));
         }
     }
 };
@@ -396,7 +396,7 @@ pub const Value = union(ValueType) {
         const t: c_uint = @intFromEnum(self);
         switch (self) {
             .none => return c.InkValue{ .type = t },
-            .bool => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intCast(@intFromBool(v)) } },
+            .bool => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intFromBool(v) } },
             .uint => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .uint32_v = v } },
             .int => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .int32_v = v } },
             .string => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .string_v = v.ptr } },
