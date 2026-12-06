@@ -307,15 +307,22 @@ pub const Value = union(ValueType) {
     float: f32,
     list: *List,
 
+    /// comptime_int defaults to signed unless specified using `as(u32, value)`
     pub fn init(value: anytype) Value {
-        switch (@typeInfo(@TypeOf(value))) {
+        const T = @TypeOf(value);
+        switch (@typeInfo(T)) {
+            .@"struct" => switch (T) {
+                List => @panic("List should be a pointer"),
+                else => @panic("Unexpected struct"),
+            },
             .null => return Value{ .none = {} },
             .bool => return Value{ .bool = value },
             .int => |info| switch (info.signedness) {
                 .unsigned => return Value{ .uint = @intCast(value) },
                 .signed => return Value{ .int = @intCast(value) },
             },
-            .float => return Value{ .float = @floatCast(value) },
+            .comptime_int => return Value{ .int = @intCast(value) }, // Assumes signed when comptime
+            .float, .comptime_float => return Value{ .float = @floatCast(value) },
             .pointer => |info| switch (info.size) {
                 .one => switch (@typeInfo(info.child)) {
                     .@"struct" => switch (info.child) {
