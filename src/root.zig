@@ -155,24 +155,15 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
             const nparms = @typeInfo(fn_t).@"fn".params.len;
             if (nparms != argc) std.debug.panic("External function parameter count mismatch: Requested: {}, Received: {}", .{ nparms, argc });
-
-            const input_t = @Tuple(&[_]type{Value} ** nparms);
-            var inputs = [_]Value{undefined} ** nparms;
-
-            if (nparms > 0) {
-                if (argv) |argv_| {
-                    for (0..@intCast(argc)) |i| {
-                        inputs[i] = Value.fromC(argv_[i]);
-                    }
-                }
+            var inputs: @Tuple(&[_]type{Value} ** nparms) = undefined;
+            inline for (0..nparms) |i| {
+                inputs[i] = Value.fromC(argv[i]);
             }
 
-            const tuple: *input_t = @ptrCast(&inputs);
-
             if (is_void) {
-                @call(.auto, function, tuple.*);
+                @call(.auto, function, inputs);
             } else {
-                const v: Value = @call(.auto, function, tuple.*);
+                const v: Value = @call(.auto, function, inputs);
                 return v.toC();
             }
         }
