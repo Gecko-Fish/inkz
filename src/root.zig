@@ -137,7 +137,7 @@ fn ExFnWrapType(comptime function: anytype) type {
     for (@typeInfo(fn_t).@"fn".params) |param| {
         const argv_t = param.type orelse @compileError("Function has unknown paramater type");
         if (std.mem.find(type, &.{ Value, bool, u32, i32, []const u8, f32, *List }, &.{argv_t}) == null) {
-            @compileError("Function paramater is not one of type ValueType");
+            @compileError("Function paramater is not one of the Value types (bool, u32, i32, []const u8, f32, *List)");
         }
     }
 
@@ -154,21 +154,24 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
     const is_void = isFnVoid(fn_t);
     return &struct {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
-            const nparms = @typeInfo(fn_t).@"fn".params.len;
+            const fn_info = @typeInfo(fn_t).@"fn";
+            const nparms = fn_info.params.len;
             if (nparms != argc) std.debug.panic("External function parameter count mismatch: Outer: {}, Inner: {}", .{ nparms, argc });
 
             const inputs_t = std.meta.ArgsTuple(fn_t);
             var inputs: inputs_t = undefined;
+            const fields = @typeInfo(inputs_t).@"struct".fields;
             inline for (0..nparms) |i| {
-                switch (@typeInfo(inputs_t).@"struct".fields[i].type) {
-                    Value => inputs[i] = Value.fromC(argv[i]),
+                const value = Value.fromC(argv[i]);
+                switch (fields[i].type) {
+                    Value => inputs[i] = value,
                     // Expose values from union
-                    bool => inputs[i] = argv[i].unnamed_0.bool_v,
-                    u32 => inputs[i] = argv[i].unnamed_0.uint32_v,
-                    i32 => inputs[i] = argv[i].unnamed_0.int32_v,
-                    []const u8 => inputs[i] = argv[i].unnamed_0.string_v,
-                    f32 => inputs[i] = argv[i].unnamed_0.float_v,
-                    *List => inputs[i] = argv[i].unnamed_0.list_v.?,
+                    bool => inputs[i] = value.bool,
+                    u32 => inputs[i] = value.uint,
+                    i32 => inputs[i] = value.int,
+                    []const u8 => inputs[i] = value.string,
+                    f32 => inputs[i] = value.float,
+                    *List => inputs[i] = value.list,
                     else => unreachable, // Prevalidated
                 }
             }
@@ -177,7 +180,7 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
                 @call(.auto, function, inputs);
             } else {
                 const v = @call(.auto, function, inputs);
-                return if (@TypeOf(v) == Value) v.toC() else Value.init(v).toC();
+                return if (@TypeOf(v) == Value) v.toC() else Value.initComptime(fn_info.return_type.?, v).toC();
             }
         }
     }.callback;
@@ -240,7 +243,7 @@ pub const Runner = opaque {
     pub fn choose(self: *Runner, index: i32) void {
         c.ink_runner_choose(@ptrCast(self), @intCast(index));
     }
-    /// callback: `fn(arg1: Value, arg2: Value, ...) Value`. The Value union can be unwrapped using the function signature. For example: `fn intToStr(int: i32) []const u8`.
+    /// callback: `fn(arg1: Value, arg2: Value, ...) Value`. The Value union can be unwrapped using the function signature, ex: `fn intToStr(int: i32) []const u8`.
     ///
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
     pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
@@ -319,57 +322,46 @@ pub const Value = union(ValueType) {
         }
     }
 
+    fn initComptime(comptime T: type, value: anytype) Value {
+        switch (@typeInfo(T)) {
+            .null => return Value{ .none = {} },
+            else => {
+                switch (T) {
+                    bool => return Value{ .bool = value },
+                    u32 => return Value{ .uint = value },
+                    i32 => return Value{ .int = value },
+                    []const u8 => return Value{ .string = value },
+                    f32 => return Value{ .float = value },
+                    *List => return Value{ .list = value },
+                    else => @panic("Unexpected type"),
+                }
+            },
+        }
+    }
+
     fn fromC(value: c.InkValue) Value {
         const tag: ValueType = @enumFromInt(value.type);
         switch (tag) {
-            .none => {
-                return Value{ .none = {} };
-            },
-            .bool => {
-                return Value{ .bool = value.unnamed_0.bool_v == 0 };
-            },
-            .uint => {
-                return Value{ .uint = value.unnamed_0.uint32_v };
-            },
-            .int => {
-                return Value{ .int = value.unnamed_0.int32_v };
-            },
-            .string => {
-                return Value{ .string = std.mem.span(value.unnamed_0.string_v) };
-            },
-            .float => {
-                return Value{ .float = value.unnamed_0.float_v };
-            },
-            .list => {
-                return Value{ .list = if (value.unnamed_0.list_v) |v_| @as(*List, @ptrCast(v_)) else unreachable };
-            },
+            .none => return Value{ .none = {} },
+            .bool => return Value{ .bool = value.unnamed_0.bool_v == 0 },
+            .uint => return Value{ .uint = value.unnamed_0.uint32_v },
+            .int => return Value{ .int = value.unnamed_0.int32_v },
+            .string => return Value{ .string = std.mem.span(value.unnamed_0.string_v) },
+            .float => return Value{ .float = value.unnamed_0.float_v },
+            .list => return Value{ .list = if (value.unnamed_0.list_v) |v_| @as(*List, @ptrCast(v_)) else unreachable },
         }
     }
 
     fn toC(self: Value) c.InkValue {
         const t: c_uint = @intFromEnum(self);
         switch (self) {
-            .none => {
-                return c.InkValue{ .type = t };
-            },
-            .bool => |v| {
-                return c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intCast(@intFromBool(v)) } };
-            },
-            .uint => |v| {
-                return c.InkValue{ .type = t, .unnamed_0 = .{ .uint32_v = v } };
-            },
-            .int => |v| {
-                return c.InkValue{ .type = t, .unnamed_0 = .{ .int32_v = v } };
-            },
-            .string => |v| {
-                return c.InkValue{ .type = t, .unnamed_0 = .{ .string_v = v.ptr } };
-            },
-            .float => |v| {
-                return c.InkValue{ .type = t, .unnamed_0 = .{ .float_v = v } };
-            },
-            .list => |v| {
-                return c.InkValue{ .type = t, .unnamed_0 = .{ .list_v = @as(*c.HInkList, @ptrCast(v)) } };
-            },
+            .none => return c.InkValue{ .type = t },
+            .bool => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intCast(@intFromBool(v)) } },
+            .uint => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .uint32_v = v } },
+            .int => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .int32_v = v } },
+            .string => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .string_v = v.ptr } },
+            .float => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .float_v = v } },
+            .list => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .list_v = @as(*c.HInkList, @ptrCast(v)) } },
         }
     }
 };
