@@ -80,7 +80,7 @@ fn fnWrapInputs(fn_t: type, values: []const c.InkValue) std.meta.ArgsTuple(fn_t)
     var inputs: inputs_t = undefined;
     inline for (0..params.len) |i| {
         const value = Value.fromC(values[i]);
-        const field_t = params[i].type.?;
+        const field_t = params[i].type orelse @compileError("Function has unknown paramater type");
         if (field_t == Value) {
             inputs[i] = value;
         } else {
@@ -150,7 +150,7 @@ pub const Globals = opaque {
     pub fn setSeed(self: *Globals, seed: u32) void {
         c.ink_globals_set_rng_seed(@ptrCast(self), seed);
     }
-    /// observer: `fn (new: Value, old: Value) void`. The old value will initially be of none type. The Value union can be unwrapped using the function signature, ex: `fn observer(new: i32, old: ?i32) void`.
+    /// observer: `fn (new: Value, old: Value) void`. The old value will initially be of none type. The Value union can be unwrapped using the function signature (must be coercible), ex: `fn observer(new: i32, old: ?i32) void`.
     pub fn observe(self: *Globals, variable_name: [:0]const u8, comptime observer: anytype) void {
         c.ink_globals_observe(@ptrCast(self), variable_name.ptr, ObserverFnWrap(observer));
     }
@@ -289,7 +289,7 @@ pub const Runner = opaque {
     pub fn choose(self: *Runner, index: i32) void {
         c.ink_runner_choose(@ptrCast(self), @intCast(index));
     }
-    /// callback: `fn (arg1: Value, arg2: Value, ...) Value`. The Value union can be unwrapped using the function signature, ex: `fn intToStr(int: i32) []const u8`.
+    /// callback: `fn (arg1: Value, arg2: Value, ...) Value`. The Value union can be unwrapped using the function signature (must be coercible), ex: `fn intToStr(int: i32) []const u8`.
     ///
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
     pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
@@ -352,8 +352,9 @@ pub const Value = union(ValueType) {
     float: f32,
     list: *List,
 
-    /// Casts or coerces input to the Value union.
-    /// `comptime_int` defaults to signed unless specified using `as(u32, ...)`
+    /// Casts input to the Value union.
+    /// `comptime_int` defaults to signed unless specified using `as(u32, ...)`.
+    /// An optional will be evaluated and assigned to its inner value or none.
     pub fn init(value: anytype) Value {
         const T = @TypeOf(value);
         switch (@typeInfo(T)) {
@@ -362,6 +363,7 @@ pub const Value = union(ValueType) {
                 else => @panic("Unexpected struct"),
             },
             .null, .void, .noreturn => return Value{ .none = {} },
+            .optional => return if (value) |value_| Value.init(value_) else Value.init(null), // Cannot be unwrapped at comptime with runtime value
             .bool => return Value{ .bool = value },
             .int => |info| switch (info.signedness) {
                 .unsigned => return Value{ .uint = @intCast(value) },
