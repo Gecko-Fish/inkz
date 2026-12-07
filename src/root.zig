@@ -72,11 +72,47 @@ pub const List = opaque {
     }
 };
 
-pub const Observer = fn (new_value: Value, old_value: Value) void;
-inline fn ObserverFnWrap(comptime function: Observer) c.InkObserver {
+fn fnWrapInputs(fn_t: type, values: []const c.InkValue) std.meta.ArgsTuple(fn_t) {
+    const params = @typeInfo(fn_t).@"fn".params;
+    if (params.len != values.len) std.debug.panic("Function parameter count mismatch: Outer: {}, Inner: {}", .{ params.len, values.len });
+
+    const inputs_t = std.meta.ArgsTuple(fn_t);
+    var inputs: inputs_t = undefined;
+    inline for (0..params.len) |i| {
+        const value = Value.fromC(values[i]);
+        const field_t = params[i].type.?;
+        if (field_t == Value) {
+            inputs[i] = value;
+        } else {
+            // Unwrap union
+            const field_value = comptime Value.init(@as(field_t, undefined));
+            switch (field_value) {
+                .none => inputs[i] = null, // Function param type can be literally null
+                .bool => inputs[i] = value.bool,
+                .uint => inputs[i] = value.uint,
+                .int => inputs[i] = value.int,
+                .string => inputs[i] = value.string,
+                .float => inputs[i] = value.float,
+                .list => inputs[i] = value.list,
+            }
+        }
+    }
+    return inputs;
+}
+
+inline fn ObserverFnWrap(comptime function: anytype) c.InkObserver {
+    const fn_t = @TypeOf(function);
+    switch (@typeInfo(fn_t)) {
+        .@"fn" => {},
+        else => @compileError("Function type was expected"),
+    }
+    const fn_info = @typeInfo(fn_t).@"fn";
+    if (fn_info.params.len != 2) @compileError("Observer should have have two parameters: fn (new, old) void");
+
     return &struct {
         fn callback(new_value: c.InkValue, old_value: c.InkValue) callconv(.c) void {
-            function(Value.fromC(new_value), Value.fromC(old_value));
+            const inputs = fnWrapInputs(fn_t, &[_]c.InkValue{ new_value, old_value });
+            @call(.auto, function, inputs);
         }
     }.callback;
 }
@@ -91,7 +127,7 @@ pub const Globals = opaque {
     pub fn setSeed(self: *Globals, seed: u32) void {
         c.ink_globals_set_rng_seed(@ptrCast(self), seed);
     }
-    pub fn observe(self: *Globals, variable_name: [:0]const u8, comptime observer: Observer) void {
+    pub fn observe(self: *Globals, variable_name: [:0]const u8, comptime observer: anytype) void {
         c.ink_globals_observe(@ptrCast(self), variable_name.ptr, ObserverFnWrap(observer));
     }
     pub fn get(self: *const Globals, variable_name: [:0]const u8) Value {
@@ -122,7 +158,6 @@ pub const Choice = opaque {
     }
 };
 
-// External function signature validation
 inline fn isFnVoid(comptime fn_t: type) bool {
     return if (@typeInfo(fn_t).@"fn".return_type) |T_| T_ == void else @compileError("Function has unknown return type");
 }
@@ -135,12 +170,13 @@ fn ExFnWrapType(comptime function: anytype) type {
     }
     const fn_info = @typeInfo(fn_t).@"fn";
 
+    // Signature validation
     const return_t = fn_info.return_type orelse @compileError("Function has unknown return type");
-    if (return_t != Value and Value.intFromType(return_t) == null) @compileError("Function return is not one of the Value types (Value, bool, u32, i32, []const u8, f32, *List)");
+    if (return_t != Value) _ = comptime Value.init(@as(return_t, undefined)); // Allow value or attempt init
 
     for (fn_info.params) |param| {
         const argv_t = param.type orelse @compileError("Function has unknown paramater type");
-        if (argv_t != Value and Value.intFromType(argv_t) == null) @compileError("Function paramater is not one of the Value types (Value, bool, u32, i32, []const u8, f32, *List)");
+        if (argv_t != Value) _ = comptime Value.init(@as(argv_t, undefined)); // Allow value or attempt init
     }
 
     if (isFnVoid(fn_t)) {
@@ -156,33 +192,12 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
     const is_void = isFnVoid(fn_t);
     return &struct {
         fn callback(argc: c_int, argv: [*c]const c.InkValue) callconv(.c) if (is_void) void else c.InkValue {
-            const fn_info = @typeInfo(fn_t).@"fn";
-            const nparms = fn_info.params.len;
-            if (nparms != argc) std.debug.panic("External function parameter count mismatch: Outer: {}, Inner: {}", .{ nparms, argc });
-
-            const inputs_t = std.meta.ArgsTuple(fn_t);
-            var inputs: inputs_t = undefined;
-            const fields = @typeInfo(inputs_t).@"struct".fields;
-            inline for (0..nparms) |i| {
-                const value = Value.fromC(argv[i]);
-                switch (fields[i].type) {
-                    Value => inputs[i] = value,
-                    // Expose values from union
-                    bool => inputs[i] = value.bool,
-                    u32 => inputs[i] = value.uint,
-                    i32 => inputs[i] = value.int,
-                    []const u8 => inputs[i] = value.string,
-                    f32 => inputs[i] = value.float,
-                    *List => inputs[i] = value.list,
-                    else => @compileError("Unexpected type"),
-                }
-            }
-
+            const inputs = fnWrapInputs(fn_t, argv[0..@intCast(argc)]);
             if (is_void) {
                 @call(.auto, function, inputs);
             } else {
                 const v = @call(.auto, function, inputs);
-                return if (@TypeOf(v) == Value) v.toC() else Value.initComptime(fn_info.return_type.?, v).toC();
+                return if (@TypeOf(v) == Value) v.toC() else Value.init(v).toC();
             }
         }
     }.callback;
@@ -245,7 +260,7 @@ pub const Runner = opaque {
     pub fn choose(self: *Runner, index: i32) void {
         c.ink_runner_choose(@ptrCast(self), @intCast(index));
     }
-    /// callback: `fn(arg1: Value, arg2: Value, ...) Value`. The Value union can be unwrapped using the function signature, ex: `fn intToStr(int: i32) []const u8`.
+    /// callback: `fn (arg1: Value, arg2: Value, ...) Value`. The Value union can be unwrapped using the function signature, ex: `fn intToStr(int: i32) []const u8`.
     ///
     /// lookaheadsafe: if false stop glue lookahead if encounter this function this prevents double execution of external functions but can lead to missing glues
     pub fn bind(self: *Runner, fn_name: [:0]const u8, comptime callback: anytype, lookaheadsafe: bool) void {
@@ -307,7 +322,8 @@ pub const Value = union(ValueType) {
     float: f32,
     list: *List,
 
-    /// comptime_int defaults to signed unless specified using `as(u32, value)`
+    /// Casts or coerces input to the Value union.
+    /// `comptime_int` defaults to signed unless specified using `as(u32, ...)`
     pub fn init(value: anytype) Value {
         const T = @TypeOf(value);
         switch (@typeInfo(T)) {
@@ -315,7 +331,7 @@ pub const Value = union(ValueType) {
                 List => @panic("List should be a pointer"),
                 else => @panic("Unexpected struct"),
             },
-            .null => return Value{ .none = {} },
+            .null, .void, .noreturn => return Value{ .none = {} },
             .bool => return Value{ .bool = value },
             .int => |info| switch (info.signedness) {
                 .unsigned => return Value{ .uint = @intCast(value) },
@@ -358,25 +374,9 @@ pub const Value = union(ValueType) {
         return _types[0..fields.len];
     }
 
+    /// Depreciated in favor of comptime conversion check: _ = comptime Value.init(@as(return_t, undefined));
     fn intFromType(T: type) ?usize {
         return if (std.mem.find(type, Value.types(), &.{T})) |idx| idx else null;
-    }
-
-    fn initComptime(comptime T: type, value: anytype) Value {
-        switch (@typeInfo(T)) {
-            .null => return Value{ .none = {} },
-            else => {
-                switch (T) {
-                    bool => return Value{ .bool = value },
-                    u32 => return Value{ .uint = value },
-                    i32 => return Value{ .int = value },
-                    []const u8 => return Value{ .string = value },
-                    f32 => return Value{ .float = value },
-                    *List => return Value{ .list = value },
-                    else => @compileError("Unexpected type"),
-                }
-            },
-        }
     }
 
     fn fromC(value: c.InkValue) Value {
