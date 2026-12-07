@@ -85,15 +85,38 @@ fn fnWrapInputs(fn_t: type, values: []const c.InkValue) std.meta.ArgsTuple(fn_t)
             inputs[i] = value;
         } else {
             // Unwrap union
-            const field_value = comptime Value.init(@as(field_t, undefined));
-            switch (field_value) {
-                .none => inputs[i] = null, // Function param type can be literally null
-                .bool => inputs[i] = value.bool,
-                .uint => inputs[i] = value.uint,
-                .int => inputs[i] = value.int,
-                .string => inputs[i] = value.string,
-                .float => inputs[i] = value.float,
-                .list => inputs[i] = value.list,
+            switch (@typeInfo(field_t)) {
+                // Optional requires runtime value to unwrap
+                .optional => |info| {
+                    if (std.meta.activeTag(value) != .none) {
+                        const field_value = comptime Value.init(@as(info.child, undefined));
+                        if (std.meta.activeTag(field_value) != std.meta.activeTag(value)) @panic("Attempted to access inactive union value");
+                        switch (field_value) {
+                            .none => inputs[i] = null, // Function param type can literally be null
+                            .bool => inputs[i] = value.bool,
+                            .uint => inputs[i] = value.uint,
+                            .int => inputs[i] = value.int,
+                            .string => inputs[i] = value.string,
+                            .float => inputs[i] = value.float,
+                            .list => inputs[i] = value.list,
+                        }
+                    } else {
+                        inputs[i] = null;
+                    }
+                },
+                else => {
+                    const field_value = comptime Value.init(@as(field_t, undefined));
+                    if (std.meta.activeTag(field_value) != std.meta.activeTag(value)) @panic("Attempted to access inactive union value");
+                    switch (field_value) {
+                        .none => inputs[i] = null, // Function param type can literally be null
+                        .bool => inputs[i] = value.bool,
+                        .uint => inputs[i] = value.uint,
+                        .int => inputs[i] = value.int,
+                        .string => inputs[i] = value.string,
+                        .float => inputs[i] = value.float,
+                        .list => inputs[i] = value.list,
+                    }
+                },
             }
         }
     }
@@ -127,6 +150,7 @@ pub const Globals = opaque {
     pub fn setSeed(self: *Globals, seed: u32) void {
         c.ink_globals_set_rng_seed(@ptrCast(self), seed);
     }
+    /// observer: `fn (new: Value, old: Value) void`. The old value will initially be of none type. The Value union can be unwrapped using the function signature, ex: `fn observer(new: i32, old: ?i32) void`.
     pub fn observe(self: *Globals, variable_name: [:0]const u8, comptime observer: anytype) void {
         c.ink_globals_observe(@ptrCast(self), variable_name.ptr, ObserverFnWrap(observer));
     }
@@ -197,7 +221,12 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
                 @call(.auto, function, inputs);
             } else {
                 const v = @call(.auto, function, inputs);
-                return if (@TypeOf(v) == Value) v.toC() else Value.init(v).toC();
+                const return_t = @TypeOf(v);
+                if (return_t == Value) return v.toC();
+                switch (@typeInfo(return_t)) {
+                    .optional => return if (v) |v_| Value.init(v_).toC() else Value.init(null).toC(),
+                    else => return Value.init(v).toC(),
+                }
             }
         }
     }.callback;
@@ -313,6 +342,7 @@ pub const ValueType = enum(u3) {
     list = c.ValueTypeList,
 };
 
+/// Use for runtime function overloading
 pub const Value = union(ValueType) {
     none: void,
     bool: bool,

@@ -26,10 +26,15 @@ fn my_sqrt(value: ink.Value) ink.Value {
 
 var cnt_greeting: i32 = 0;
 
-fn greeting() ink.Value {
+// fn greeting() ink.Value {
+//     cnt_greeting += 1;
+//     const v = ink.Value{ .string = "Hohooh" };
+//     return v;
+// }
+
+fn greeting() []const u8 {
     cnt_greeting += 1;
-    const v = ink.Value{ .string = "Hohooh" };
-    return v;
+    return "Hohooh";
 }
 
 test "ExternalFunction" {

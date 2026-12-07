@@ -4,13 +4,24 @@ const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
 
 var cnt: i32 = 0;
 
-fn observer(new_value: ink.Value, old_value: ink.Value) void {
+// fn observer(new_value: ink.Value, old_value: ink.Value) void {
+//     if (cnt == 0) {
+//         std.debug.assert(std.meta.activeTag(new_value) == .int and new_value.int == 1);
+//         std.debug.assert(std.meta.activeTag(old_value) == .none);
+//     } else {
+//         std.debug.assert(std.meta.activeTag(new_value) == .int and new_value.int == 5);
+//         std.debug.assert(std.meta.activeTag(old_value) == .int and old_value.int == 1);
+//     }
+//     cnt += 1;
+// }
+
+fn observer(new_value: i32, old_value: ?i32) void {
     if (cnt == 0) {
-        std.debug.assert(std.meta.activeTag(new_value) == .int and new_value.int == 1);
-        std.debug.assert(std.meta.activeTag(old_value) == .none);
+        std.debug.assert(new_value == 1);
+        std.debug.assert(old_value == null);
     } else {
-        std.debug.assert(std.meta.activeTag(new_value) == .int and new_value.int == 5);
-        std.debug.assert(std.meta.activeTag(old_value) == .int and old_value.int == 1);
+        std.debug.assert(new_value == 5);
+        std.debug.assert(old_value == 1);
     }
     cnt += 1;
 }
