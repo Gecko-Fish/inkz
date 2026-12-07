@@ -79,9 +79,15 @@ fn scan(io: std.Io, id: *i32) !bool {
     return true;
 }
 
-fn ink_add(v1: ink.Value, v2: ink.Value) ink.Value {
-    std.debug.assert(std.meta.activeTag(v1) == .int and std.meta.activeTag(v2) == .int);
-    return .{ .int = v1.int + v2.int };
+// // Overloaded callback
+// fn ink_add(v1: ink.Value, v2: ink.Value) ink.Value {
+//     std.debug.assert(std.meta.activeTag(v1) == .int and std.meta.activeTag(v2) == .int);
+//     return .{ .int = v1.int + v2.int };
+// }
+
+// Unwrapped callback
+fn ink_add(v1: i32, v2: i32) i32 {
+    return v1 + v2;
 }
 
 fn example(io: std.Io) !void {
