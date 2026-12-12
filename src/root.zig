@@ -183,7 +183,16 @@ pub const Choice = opaque {
 };
 
 inline fn isFnVoid(comptime fn_t: type) bool {
-    return if (@typeInfo(fn_t).@"fn".return_type) |T_| T_ == void else @compileError("Function has unknown return type");
+    if (@typeInfo(fn_t).@"fn".return_type) |T_| {
+        return switch (@typeInfo(T_)) {
+            // note: including literal null return type as void
+            .void, .noreturn, .null => true,
+            .error_union => |info| if (info.payload == void or info.payload == noreturn or info.payload == @TypeOf(null)) true else false,
+            else => false,
+        };
+    } else {
+        @compileError("Function has unknown return type");
+    }
 }
 
 fn ExFnWrapType(comptime function: anytype) type {
@@ -192,22 +201,21 @@ fn ExFnWrapType(comptime function: anytype) type {
         .@"fn" => {},
         else => @compileError("Function type was expected"),
     }
-    const fn_info = @typeInfo(fn_t).@"fn";
-
-    // Signature validation
-    const return_t = fn_info.return_type orelse @compileError("Function has unknown return type");
-    if (return_t != Value) _ = comptime Value.init(@as(return_t, undefined)); // Allow value or attempt init
-
-    for (fn_info.params) |param| {
-        const argv_t = param.type orelse @compileError("Function has unknown paramater type");
-        if (argv_t != Value) _ = comptime Value.init(@as(argv_t, undefined)); // Allow value or attempt init
-    }
 
     if (isFnVoid(fn_t)) {
         return c.InkExternalFunctionVoid;
     } else {
         return c.InkExternalFunction;
     }
+}
+
+fn exFnWrapOuput(v: anytype) Value {
+    const return_t = @TypeOf(v);
+    if (return_t == Value) return v;
+    return switch (@typeInfo(return_t)) {
+        .optional => if (v) |v_| Value.init(v_) else Value.init(null),
+        else => Value.init(v),
+    };
 }
 
 /// External function to C
@@ -220,12 +228,16 @@ fn ExFnWrap(comptime function: anytype) ExFnWrapType(function) {
             if (is_void) {
                 @call(.auto, function, inputs);
             } else {
-                const v = @call(.auto, function, inputs);
-                const return_t = @TypeOf(v);
-                if (return_t == Value) return v.toC();
-                switch (@typeInfo(return_t)) {
-                    .optional => return if (v) |v_| Value.init(v_).toC() else Value.init(null).toC(),
-                    else => return Value.init(v).toC(),
+                switch (@typeInfo(@typeInfo(fn_t).@"fn".return_type.?)) {
+                    .error_union => {
+                        // Error unions are converted to null. This means that functions that error can set ink values to none.
+                        const v = @call(.auto, function, inputs) catch null;
+                        return exFnWrapOuput(v).toC();
+                    },
+                    else => {
+                        const v = @call(.auto, function, inputs);
+                        return exFnWrapOuput(v).toC();
+                    },
                 }
             }
         }
@@ -357,44 +369,44 @@ pub const Value = union(ValueType) {
     /// An optional will be evaluated and assigned to its inner value or none.
     pub fn init(value: anytype) Value {
         const T = @TypeOf(value);
-        switch (@typeInfo(T)) {
+        return switch (@typeInfo(T)) {
             .@"struct" => switch (T) {
                 List => @panic("List should be a pointer"),
                 else => @panic("Unexpected struct"),
             },
-            .null, .void, .noreturn => return Value{ .none = {} },
-            .optional => return if (value) |value_| Value.init(value_) else Value.init(null), // Cannot be unwrapped at comptime with runtime value
-            .bool => return Value{ .bool = value },
+            .null, .void, .noreturn => Value{ .none = {} },
+            .optional => if (value) |value_| Value.init(value_) else Value.init(null), // Cannot be unwrapped at comptime with runtime value
+            .bool => Value{ .bool = value },
             .int => |info| switch (info.signedness) {
-                .unsigned => return Value{ .uint = @intCast(value) },
-                .signed => return Value{ .int = @intCast(value) },
+                .unsigned => Value{ .uint = @intCast(value) },
+                .signed => Value{ .int = @intCast(value) },
             },
-            .comptime_int => return Value{ .int = @intCast(value) }, // Assumes signed when comptime
-            .float, .comptime_float => return Value{ .float = @floatCast(value) },
+            .comptime_int => Value{ .int = @intCast(value) }, // Assumes signed when comptime
+            .float, .comptime_float => Value{ .float = @floatCast(value) },
             .pointer => |info| switch (info.size) {
                 .one => switch (@typeInfo(info.child)) {
                     .@"struct" => switch (info.child) {
-                        List => return Value{ .list = value },
+                        List => Value{ .list = value },
                         else => @panic("Unexpected pointer to struct"),
                     },
                     .array => switch (@typeInfo(info.child).array.child) { // info.child is the parrent array so look at its child type
-                        u8 => return Value{ .string = value }, // coercion to slice
+                        u8 => Value{ .string = value }, // coercion to slice
                         else => @panic("Unexpected array"),
                     },
                     else => @panic("Unexpected pointer to one"),
                 },
                 .slice => switch (info.child) {
-                    u8 => return Value{ .string = value },
+                    u8 => Value{ .string = value },
                     else => @panic("Unexpected slice type"),
                 },
                 .many, .c => if (info.sentinel()) |end| {
-                    return Value{ .string = std.mem.sliceTo(value, end) };
+                    Value{ .string = std.mem.sliceTo(value, end) };
                 } else {
                     @panic("Pointer to many must have a sentinel to cast");
                 },
             },
             else => @panic("Unexpected type"),
-        }
+        };
     }
 
     fn types() []const type {
@@ -413,28 +425,28 @@ pub const Value = union(ValueType) {
 
     fn fromC(value: c.InkValue) Value {
         const tag: ValueType = @enumFromInt(value.type);
-        switch (tag) {
-            .none => return Value{ .none = {} },
-            .bool => return Value{ .bool = value.unnamed_0.bool_v == 0 },
-            .uint => return Value{ .uint = value.unnamed_0.uint32_v },
-            .int => return Value{ .int = value.unnamed_0.int32_v },
-            .string => return Value{ .string = std.mem.span(value.unnamed_0.string_v) },
-            .float => return Value{ .float = value.unnamed_0.float_v },
-            .list => return Value{ .list = if (value.unnamed_0.list_v) |v_| @as(*List, @ptrCast(v_)) else unreachable },
-        }
+        return switch (tag) {
+            .none => Value{ .none = {} },
+            .bool => Value{ .bool = value.unnamed_0.bool_v == 0 },
+            .uint => Value{ .uint = value.unnamed_0.uint32_v },
+            .int => Value{ .int = value.unnamed_0.int32_v },
+            .string => Value{ .string = std.mem.span(value.unnamed_0.string_v) },
+            .float => Value{ .float = value.unnamed_0.float_v },
+            .list => Value{ .list = if (value.unnamed_0.list_v) |v_| @as(*List, @ptrCast(v_)) else unreachable },
+        };
     }
 
     fn toC(self: Value) c.InkValue {
         const t: c_uint = @intFromEnum(self);
-        switch (self) {
-            .none => return c.InkValue{ .type = t },
-            .bool => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intFromBool(v) } },
-            .uint => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .uint32_v = v } },
-            .int => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .int32_v = v } },
-            .string => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .string_v = v.ptr } },
-            .float => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .float_v = v } },
-            .list => |v| return c.InkValue{ .type = t, .unnamed_0 = .{ .list_v = @as(*c.HInkList, @ptrCast(v)) } },
-        }
+        return switch (self) {
+            .none => c.InkValue{ .type = t },
+            .bool => |v| c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intFromBool(v) } },
+            .uint => |v| c.InkValue{ .type = t, .unnamed_0 = .{ .uint32_v = v } },
+            .int => |v| c.InkValue{ .type = t, .unnamed_0 = .{ .int32_v = v } },
+            .string => |v| c.InkValue{ .type = t, .unnamed_0 = .{ .string_v = v.ptr } },
+            .float => |v| c.InkValue{ .type = t, .unnamed_0 = .{ .float_v = v } },
+            .list => |v| c.InkValue{ .type = t, .unnamed_0 = .{ .list_v = @as(*c.HInkList, @ptrCast(v)) } },
+        };
     }
 };
 
