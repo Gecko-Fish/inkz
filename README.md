@@ -1,4 +1,4 @@
-Zig build package for [inkcpp](https://github.com/JBenda/inkcpp.git)
+Zig wrapper for [inkcpp](https://github.com/JBenda/inkcpp.git)
 
 ### Compiling .ink files
 `.ink` files cannot be read directly. [inklecate](https://github.com/inkle/ink/releases) converts `.ink` -> `.json`. Inkcpp compiler converts `.json` -> `.bin`.
