@@ -15,7 +15,7 @@ test "Lists" {
 
     // iterate through all flags
     {
-        var hits = [_]bool{false} ** 3;
+        var hits: [3]bool = @splat(false);
         if (list.hasFlags(&iter)) {
             while (true) : (if (!iter.next()) break) { // do-while
                 if (std.mem.eql(u8, iter.getFlagName(), "bird") and std.mem.eql(u8, iter.getListName(), "animals")) {
@@ -33,7 +33,7 @@ test "Lists" {
     }
     // through all colors in list
     {
-        var hits = [_]bool{false} ** 2;
+        var hits: [2]bool = @splat(false);
         if (list.hasFlagsFrom("colors", &iter)) {
             while (true) : (if (!iter.next()) break) { // do-while
                 if (std.mem.eql(u8, iter.getFlagName(), "red") and std.mem.eql(u8, iter.getListName(), "colors")) {

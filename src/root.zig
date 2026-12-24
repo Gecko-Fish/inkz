@@ -73,14 +73,14 @@ pub const List = opaque {
 };
 
 fn fnWrapInputs(fn_t: type, values: []const c.InkValue) std.meta.ArgsTuple(fn_t) {
-    const params = @typeInfo(fn_t).@"fn".params;
+    const params = @typeInfo(fn_t).@"fn".param_types;
     if (params.len != values.len) std.debug.panic("Function parameter count mismatch: Outer: {}, Inner: {}", .{ params.len, values.len });
 
     const inputs_t = std.meta.ArgsTuple(fn_t);
     var inputs: inputs_t = undefined;
     inline for (0..params.len) |i| {
         const value = Value.fromC(values[i]);
-        const field_t = params[i].type orelse @compileError("Function has unknown paramater type");
+        const field_t = params[i] orelse @compileError("Function has unknown paramater type");
         if (field_t == Value) {
             inputs[i] = value;
         } else {
@@ -130,7 +130,7 @@ inline fn ObserverFnWrap(comptime function: anytype) c.InkObserver {
         else => @compileError("Function type was expected"),
     }
     const fn_info = @typeInfo(fn_t).@"fn";
-    if (fn_info.params.len != 2) @compileError("Observer should have have two parameters: fn (new, old) void");
+    if (fn_info.param_types.len != 2) @compileError("Observer should have have two parameters: fn (new, old) void");
 
     return &struct {
         fn callback(new_value: c.InkValue, old_value: c.InkValue) callconv(.c) void {
@@ -257,7 +257,7 @@ pub const Runner = opaque {
         c.ink_runner_set_rng_seed(@ptrCast(self), seed);
     }
     pub fn whitespaceMode(self: *Runner, mode: WhitespaceMode) void {
-        c.ink_runner_set_whitespace_mode(@ptrCast(self), @intFromEnum(mode));
+        c.ink_runner_set_whitespace_mode(@ptrCast(self), @backingInt(mode));
     }
     pub fn snapshot(self: *const Runner) !*Snapshot {
         return try cen(Snapshot, c.ink_runner_create_snapshot(@ptrCast(self)));
@@ -424,7 +424,7 @@ pub const Value = union(ValueType) {
     }
 
     fn fromC(value: c.InkValue) Value {
-        const tag: ValueType = @enumFromInt(value.type);
+        const tag: ValueType = @fromBackingInt(@intCast(value.type));
         return switch (tag) {
             .none => Value{ .none = {} },
             .bool => Value{ .bool = value.unnamed_0.bool_v == 0 },
@@ -437,7 +437,7 @@ pub const Value = union(ValueType) {
     }
 
     fn toC(self: Value) c.InkValue {
-        const t: c_uint = @intFromEnum(self);
+        const t: c_uint = @backingInt(self);
         return switch (self) {
             .none => c.InkValue{ .type = t },
             .bool => |v| c.InkValue{ .type = t, .unnamed_0 = .{ .bool_v = @intFromBool(v) } },

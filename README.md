@@ -4,13 +4,13 @@ Zig build package for [inkcpp](https://github.com/JBenda/inkcpp.git)
 `.ink` files cannot be read directly. [inklecate](https://github.com/inkle/ink/releases) converts `.ink` -> `.json`. Inkcpp compiler converts `.json` -> `.bin`.
 You can find inklecate and the commandline compiler in [inkcpp releases](https://github.com/JBenda/inkcpp/releases) as "{os}-cl.zip".
 
-`zig build inkcl -Dinkfile="<path to .json>"` compiles .json files to .bin without any other dependencies.
+`zig build inkcpp_cl -Dinkfile="<path to .json>"` compiles .json files to .bin without any other dependencies.
 
-`zig build inkcl -Dinklecate="<path>" -Dinkfile="<path to .ink or .json>"` compiles either kind to .bin with inklecate.
+`zig build inkcpp_cl -Dinklecate="<path>" -Dinkfile="<path to .ink or .json>"` compiles either kind to .bin with inklecate.
 
 `-Dinkout="<path.bin>"` optionally sets the ouput path.
 
-`zig build inkcl -- --inklecate "<path>" "<path to .ink or .json>"` Here `--` is used to pass arguments directly to inkcpp_cl. The input file is always the last argument. This does not support file change detection as zig build arguments do.
+`zig build inkcpp_cl -- --inklecate "<path>" "<path to .ink or .json>"` Here `--` is used to pass arguments directly to inkcpp_cl. The input file is always the last argument. This does not support file change detection as zig build arguments do.
 
 ### Tests
 - Tests closely follow `inkcpp/inkcpp_c/tests`.
@@ -48,7 +48,7 @@ Hello world!
 
 Compile file:
 ```
-zig build inkcl -Dinklecate="<path to inklecate>" -Dinkfile="<path to hello_world.ink>"
+zig build inkcpp_cl -Dinklecate="<path to inklecate>" -Dinkfile="<path to hello_world.ink>"
 ```
 
 zig:
