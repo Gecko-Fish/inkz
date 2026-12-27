@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .inkcpp = .{
-            .url = "git+https://github.com/Gecko-Fish/inkcpp.git#72726dce4d1d82009991325ba5e424297715b070",
-            .hash = "inkcpp-0.0.1-j2H6C2QqAAAxt6HfiMFMKskTSaN47KvqSiqUursehVN1",
+            .url = "git+https://github.com/Gecko-Fish/inkcpp.git#cde91f61bd8dfea06d482dde7062992dfed82abc",
+            .hash = "inkcpp-0.0.1-j2H6C003AABbv_ISY1yoHP4TDv7fGbnUJF8BX-UNLux2",
         },
     },
     .paths = .{

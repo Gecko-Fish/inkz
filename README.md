@@ -14,7 +14,7 @@ You can find inklecate and the commandline compiler in [inkcpp releases](https:/
 
 ### Tests
 - Tests closely follow `inkcpp/inkcpp_c/tests`.
-- Tested with Zig 0.16.0
+- Tested with Zig 0.17.1
 
 ### Getting started
 - See tests on this repo for more example usage.

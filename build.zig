@@ -15,7 +15,7 @@ fn createTest(b: *std.Build, name: []const u8, path: std.Build.LazyPath, import:
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    const upstream = b.dependency("inkcpp", .{});
+    const upstream = b.dependency("inkcpp", .{ .INKCPP_C = true, .INKCPP_CL = true });
 
     const mod = b.addModule("inkz", .{
         .root_source_file = b.path("src/root.zig"),
