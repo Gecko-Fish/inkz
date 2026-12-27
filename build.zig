@@ -9,8 +9,8 @@ fn createTest(b: *std.Build, name: []const u8, path: std.Build.LazyPath, import:
     test_mod.addImport("inkz", import);
 
     const options = b.addOptions();
-    options.addOptionPathDirectory("INK_TEST_COMPILE_DIR", path.path(b, "ink"));
-    options.addOptionPathDirectory("INK_TEST_RESOURCE_DIR", path.path(b, "ink-bin"));
+    options.addOption([]const u8, "INK_TEST_COMPILE_DIR", "tests/ink");
+    options.addOption([]const u8, "INK_TEST_RESOURCE_DIR", "tests/ink-bin");
     test_mod.addOptions("options", options);
 
     const test_run = b.addRunArtifact(b.addTest(.{ .root_module = test_mod }));
