@@ -1,6 +1,6 @@
 const std = @import("std");
 const ink = @import("inkz");
-const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
+const INK_TEST_RESOURCE_DIR = @import("options").INK_TEST_RESOURCE_DIR;
 
 fn check_end(runner: *ink.Runner) void {
     std.debug.assert(runner.numChoices() == 3);
@@ -20,7 +20,7 @@ inline fn CHECK_NEXT_LINE(RUNNER: *ink.Runner, STR: []const u8) !void {
 
 test "Snapshot" {
     {
-        var story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "SimpleStoryFlow.bin");
+        var story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "/SimpleStoryFlow.bin");
         var runner = try story.runner(null);
 
         _ = runner.getLine();
@@ -60,8 +60,8 @@ test "Snapshot" {
         check_end(runner);
     }
     {
-        var before_story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "MigrationBefore.bin");
-        var after_story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "MigrationAfter.bin");
+        var before_story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "/MigrationBefore.bin");
+        var after_story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "/MigrationAfter.bin");
         var before_runner = try before_story.runner(null);
         try CHECK_NEXT_LINE(before_runner, "We're going to the seaside!\n");
         try std.testing.expect(before_runner.numChoices() == 3);

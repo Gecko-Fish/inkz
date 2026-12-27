@@ -1,5 +1,8 @@
 const std = @import("std");
 pub const c = @import("clib");
+const _options = @import("options");
+pub const inklecate_exe = _options.inklecate_exe;
+pub const inkcpp_cl_exe = _options.inkcpp_cl_exe;
 
 /// An unexpected null value surfaced where null from C may be sanding in for an error.
 const NullError = error.ClibNull;
@@ -35,6 +38,25 @@ fn cso(ptr: anytype) ?[]std.meta.Elem(@TypeOf(ptr)) {
 /// Cast to const slice optional
 fn ccso(ptr: anytype) ?[]const std.meta.Elem(@TypeOf(ptr)) {
     return if (ptr) |ptr_| std.mem.span(ptr_) else null;
+}
+
+/// Compiles .ink or .json files to .bin
+/// An inklecate path is required for .ink file conversion
+pub fn compile(allocator: std.mem.Allocator, io: std.Io, options: struct {
+    path: []const u8,
+    out: ?[]const u8 = null,
+    inklecate: ?[]const u8 = null,
+}) !void {
+    var argv: std.ArrayList([]const u8) = .empty;
+    defer argv.deinit(allocator);
+
+    try argv.append(allocator, inkcpp_cl_exe);
+    if (options.inklecate) |inklecate_| try argv.appendSlice(allocator, &.{ "--inklecate", inklecate_ });
+    if (options.out) |out_| try argv.appendSlice(allocator, &.{ "-o", out_ });
+    try argv.append(allocator, options.path); // input comes last
+
+    var child = try std.process.spawn(io, .{ .argv = argv.items, .stdout = .ignore });
+    errdefer child.kill(io);
 }
 
 pub const ListIter = struct {

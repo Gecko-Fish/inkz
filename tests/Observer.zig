@@ -1,6 +1,6 @@
 const std = @import("std");
 const ink = @import("inkz");
-const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
+const INK_TEST_RESOURCE_DIR = @import("options").INK_TEST_RESOURCE_DIR;
 
 var cnt: i32 = 0;
 
@@ -27,7 +27,7 @@ fn observer(new_value: i32, old_value: ?i32) void {
 }
 
 test "Observer" {
-    const story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "ObserverStory.bin");
+    const story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "/ObserverStory.bin");
     const store = try story.globals();
     const thread = try story.runner(store);
 

@@ -1,9 +1,9 @@
 const std = @import("std");
 const ink = @import("inkz");
-const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
+const INK_TEST_RESOURCE_DIR = @import("options").INK_TEST_RESOURCE_DIR;
 
 test "Tags" {
-    const story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "TagsStory.bin");
+    const story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "/TagsStory.bin");
     const store = try story.globals();
     const runner = try story.runner(store);
 

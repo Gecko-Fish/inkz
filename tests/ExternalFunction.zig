@@ -1,6 +1,6 @@
 const std = @import("std");
 const ink = @import("inkz");
-const INK_TEST_RESOURCE_DIR = "tests/ink-bin/";
+const INK_TEST_RESOURCE_DIR = @import("options").INK_TEST_RESOURCE_DIR;
 
 var cnt_my_sqrt: i32 = 0;
 
@@ -38,7 +38,7 @@ fn greeting() []const u8 {
 }
 
 test "ExternalFunction" {
-    const story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "FallBack.bin");
+    const story = try ink.Story.fromFile(INK_TEST_RESOURCE_DIR ++ "/FallBack.bin");
     const runner = try story.runner(null);
     runner.bind("greeting", greeting, false);
     runner.bind("sqrt", my_sqrt, false);

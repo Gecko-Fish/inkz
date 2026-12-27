@@ -12,9 +12,16 @@ You can find inklecate and the commandline compiler in [inkcpp releases](https:/
 
 `zig build inkcpp_cl -- --inklecate "<path>" "<path to .ink or .json>"` Here `--` is used to pass arguments directly to inkcpp_cl. The input file is always the last argument. This does not support file change detection as zig build arguments do.
 
+Note: adding `-Dinklecate="<path>"` will set `@import("inkz").inklecate_exe` so that it remains accessible from the module. This is relevant for the compile utility function.
+
 ### Tests
 - Tests closely follow `inkcpp/inkcpp_c/tests`.
 - Tested with Zig 0.17.1
+
+Compile and run tests:
+```bash
+zig build -Dinklecate="<path>\inklecate.exe" test
+```
 
 ### Getting started
 - See tests on this repo for more example usage.
