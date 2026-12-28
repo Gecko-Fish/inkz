@@ -9,8 +9,8 @@ fn createTest(b: *std.Build, name: []const u8, path: std.Build.LazyPath, import:
     test_mod.addImport("inkz", import);
 
     const options = b.addOptions();
-    options.addOption([]const u8, "INK_TEST_COMPILE_DIR", "tests/ink");
-    options.addOption([]const u8, "INK_TEST_RESOURCE_DIR", "tests/ink-bin");
+    options.addOptionPathDirectory("INK_TEST_COMPILE_DIR", path.path(b, "ink"));
+    options.addOption([]const u8, "INK_TEST_RESOURCE_DIR", "tests/ink-bin"); // using lazypath only works if path exists
     test_mod.addOptions("options", options);
 
     const test_run = b.addRunArtifact(b.addTest(.{ .root_module = test_mod }));
@@ -61,7 +61,11 @@ pub fn build(b: *std.Build) !void {
     const inkcpp_cl_run = b.addRunArtifact(inkcpp_cl_exe);
     inkcpp_cl_run.addPassthruArgs();
 
-    const inklecate = b.option([]const u8, "inklecate", "Path to inklecate executable");
+    // get option or fallback to find program
+    const inklecate =
+        b.option([]const u8, "inklecate", "Path to inklecate executable") orelse
+        b.findProgram(.{ .names = &.{"inklecate"} });
+
     if (inklecate) |inklecate_| {
         inkcpp_cl_run.addArg("--inklecate");
         inkcpp_cl_run.addFileArg(.{ .cwd_relative = inklecate_ });
